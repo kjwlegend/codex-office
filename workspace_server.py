@@ -22,7 +22,16 @@ class WorkspaceServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, collector, report_path: Path, refresh_seconds=5, refresh_usage=None):
+    def __init__(
+        self,
+        address,
+        collector,
+        report_path: Path,
+        refresh_seconds=5,
+        refresh_usage=None,
+        sync_cloud=None,
+        subscriptions_provider=None,
+    ):
         super().__init__(address, WorkspaceHandler)
         self.collector = collector
         self.report_path = report_path
@@ -34,12 +43,44 @@ class WorkspaceServer(ThreadingHTTPServer):
         self.refresh_usage = refresh_usage
         self.usage_lock = threading.Lock()
         self.usage_job = {"status": "idle", "revision": 0}
+        self.sync_cloud = sync_cloud
+        self.sync_lock = threading.Lock()
+        self.sync_job = {"status": "idle", "revision": 0}
+        self.subscriptions_provider = subscriptions_provider
         self.release_checker = ReleaseChecker()
 
     def usage_status(self):
         with self.usage_lock:
             return {**self.usage_job, "available": self.refresh_usage is not None,
                     "edit_token": self.edit_token}
+
+    def cloud_sync_status(self):
+        with self.sync_lock:
+            return {**self.sync_job, "available": self.sync_cloud is not None,
+                    "edit_token": self.edit_token}
+
+    def start_cloud_sync(self):
+        with self.sync_lock:
+            if self.sync_cloud is None:
+                raise ValueError("当前服务未启用云端同步，请在 config.json 配置 cloud_sync 后重启工作台")
+            if self.sync_job["status"] == "running":
+                return dict(self.sync_job)
+            self.sync_job = {"status": "running", "revision": self.sync_job["revision"] + 1,
+                             "started_at": time.time()}
+            job = dict(self.sync_job)
+
+        def run_sync():
+            try:
+                detail = self.sync_cloud()
+            except Exception as exc:
+                result = {"status": "failed", "error": str(exc)[:240]}
+            else:
+                result = {"status": "succeeded", "result": detail if isinstance(detail, dict) else {}}
+            with self.sync_lock:
+                self.sync_job.update(result, finished_at=time.time())
+
+        threading.Thread(target=run_sync, name="office-cloud-sync", daemon=True).start()
+        return job
 
     def start_usage_refresh(self):
         with self.usage_lock:
@@ -123,6 +164,13 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 self.json_response(200, {"ok": True, "app": "codex-local-workbench", "version": VERSION, "workspace": str(self.server.report_path.parent), "mode": "local_records", "codex_read_only": True})
             elif path == "/api/usage-refresh":
                 self.json_response(200, self.server.usage_status())
+            elif path == "/api/cloud-sync":
+                self.json_response(200, self.server.cloud_sync_status())
+            elif path == "/api/subscriptions":
+                if self.server.subscriptions_provider is None:
+                    self.json_response(404, {"error": "当前服务未启用实时订阅查询"})
+                else:
+                    self.json_response(200, self.server.subscriptions_provider())
             elif path == "/api/release":
                 refresh = parse_qs(urlsplit(self.path).query).get("refresh") == ["1"]
                 self.json_response(200, self.server.release_checker.status(refresh=refresh))
@@ -143,7 +191,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             self.json_response(403, {"error": "请重新连接工作台后再保存"})
             return
         path = urlsplit(self.path).path
-        if path not in {"/api/hierarchy", "/api/usage-refresh"}:
+        if path not in {"/api/hierarchy", "/api/usage-refresh", "/api/cloud-sync"}:
             self.json_response(404, {"error": "没有这个操作"})
             return
         try:
@@ -156,6 +204,11 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 if data != {}:
                     raise ValueError("更新用量不接受额外参数")
                 self.json_response(202, self.server.start_usage_refresh())
+                return
+            if path == "/api/cloud-sync":
+                if data != {}:
+                    raise ValueError("云端同步不接受额外参数")
+                self.json_response(202, self.server.start_cloud_sync())
                 return
             if not isinstance(data, dict) or not isinstance(data.get("child_id"), str):
                 raise ValueError("缺少会话标识")
@@ -182,7 +235,19 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             self.json_response(503, {"error": "编排设置未能保存：" + str(exc)[:180]})
 
 
-def serve(codex_home, resolver, hierarchy_path, report_path, port=8766, refresh_seconds=5, open_browser=False, refresh_usage=None, sources=None):
+def serve(
+    codex_home,
+    resolver,
+    hierarchy_path,
+    report_path,
+    port=8766,
+    refresh_seconds=5,
+    open_browser=False,
+    refresh_usage=None,
+    sources=None,
+    sync_cloud=None,
+    subscriptions_provider=None,
+):
     if not 1 <= port <= 65535 or not 2 <= refresh_seconds <= 60:
         raise ValueError("端口应为 1–65535，刷新间隔应为 2–60 秒")
     if not report_path.is_file():
@@ -190,7 +255,15 @@ def serve(codex_home, resolver, hierarchy_path, report_path, port=8766, refresh_
     collector = AgentGraphCollector(codex_home, resolver, hierarchy_path, include_task_excerpt=True, sources=sources)
     url = f"http://127.0.0.1:{port}/codex-usage-report.html#page=agents"
     try:
-        server = WorkspaceServer(("127.0.0.1", port), collector, report_path, refresh_seconds, refresh_usage)
+        server = WorkspaceServer(
+            ("127.0.0.1", port),
+            collector,
+            report_path,
+            refresh_seconds,
+            refresh_usage,
+            sync_cloud=sync_cloud,
+            subscriptions_provider=subscriptions_provider,
+        )
     except OSError:
         # Reopening this same workbench is harmless; never stop another listener.
         try:

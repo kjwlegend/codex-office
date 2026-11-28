@@ -52,19 +52,20 @@ Refined through three full layout and aesthetic iterations, all six pages (Overv
 | Page | What it helps you do |
 | --- | --- |
 | **Overview** | Track API-equivalent cost, total tokens (with cached/uncached/output split bar), continuations, cache hit ring, **multi-agent tool breakdown** cards, and a spline-enhanced daily trend chart. |
+| **Subscriptions & quotas** | Auto-reads Codex `rate_limits` and official Antigravity CLI (`agy`) quotas with multi-window reset countdowns, empirical cycle-calibrated remaining-token estimates, and an S3 / R2 / Aliyun OSS multi-device aggregation panel. |
 | **Agent canvas** | Switch seamlessly between 2D Pixel Studio, 3D Office, Single cells, and 2D Graph to inspect cross-tool work, character banter, and items needing attention. |
 | **Projects & details** | Review active project summaries, multi-tool pill badges, and sparklines, then drill down into per-project daily trends and model mix. |
 | **Models** | Compare models across providers (OpenAI / Anthropic / Google / Antigravity) with semantic colors, token share bars, and main vs. subagent breakdown. |
-| **Explore** | Start from 7 presets including **Tool comparison**, or combine **18 dimensions** (agent tool, provider, reasoning effort, weekday × hour heatmap, and more) across charts and tables. |
+| **Explore** | Start from 8 presets including **Tool comparison** and **Device comparison**, or combine **19 dimensions** (device, agent tool, provider, reasoning effort, weekday × hour heatmap, and more) across charts and tables. |
 | **Data & methodology** | Check connection status and local paths for all 6 agent tools, pricing coverage, unpriced models, and exact calculation formulas. |
 
 *All preview screenshots use fictional projects (Coffee Shop / Orbit Notes), invented agents, and synthetic usage data.*
 
-## What's New in v0.3.5
+## What's New in v0.4.1
 
-- **New Obsidian & Electric Indigo design system:** completely moved away from legacy forest-green styling to a crisp neutral-slate studio canvas, obsidian midnight hero card, and electric indigo/cobalt accents across all six pages, charts, 2D Pixel Studio, 3D Office signs, and 2D Graph.
-- **Expanded model pricing coverage:** updated `pricing.json` with standard & long-context rates for `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-luna`, and the free built-in `codex-auto-review` reviewer model so pricing coverage reaches 100%.
-- **Multi-agent telemetry & 2D Pixel Studio:** unified read-only telemetry for Codex, Claude Code, Gemini CLI, Antigravity (IDE/CLI), Cursor, and OpenCode alongside Cozy Studio / Cyber Night / Garden Loft pixel themes and bilingual paired character dialogues.
+- **Subscription quota tracking & empirical remaining-token estimation:** added the **Subscriptions & quotas** page and overview quota strip. Auto-discovers Codex `rate_limits` (plan tier, primary/secondary windows, reset countdowns, and credits) and live Antigravity / Gemini multi-pool quotas via the official `agy -p /usage` CLI, calibrates full-window capacity from historical cross-device spend, and estimates remaining tokens across your top models; also supports presets and budgets for Claude Code, Cursor, and pay-as-you-go APIs.
+- **Multi-device cloud aggregation via S3 / Cloudflare R2 / Aliyun OSS:** pure Python standard-library AWS SigV4 sync engine (`python3 codex_usage.py sync` and one-click UI sync) that exchanges compact, privacy-safe hourly rollups (with lossless `pricing_tier` long-context pricing) and quota snapshots—no always-on server or extra dependencies required—plus global **Device** filtering and **Device comparison** in Explore.
+- **Obsidian & Electric Indigo design system & multi-agent telemetry:** continues the crisp studio design across Codex, Claude Code, Gemini CLI, Antigravity (IDE/CLI), Cursor, OpenCode, and 2D Pixel Studio.
 
 ## Quick start
 

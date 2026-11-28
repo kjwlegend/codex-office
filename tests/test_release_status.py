@@ -46,7 +46,7 @@ class ReleaseStatusTests(unittest.TestCase):
             self.assertIsNone(compare_versions("v0.3.0", tag), tag)
 
     def test_latest_release_yields_a_truthful_comparison(self):
-        for tag, expected in (("v0.4.0", "update_available"), (f"v{VERSION}", "up_to_date"),
+        for tag, expected in (("v0.5.0", "update_available"), (f"v{VERSION}", "up_to_date"),
                               ("v0.2.9", "local_ahead"), ("daily", "uncomparable")):
             with self.subTest(tag=tag), patch("release_status.urlopen", return_value=self.response(tag)):
                 result = ReleaseChecker().status()
@@ -95,7 +95,7 @@ class ReleaseStatusTests(unittest.TestCase):
             self.assertTrue(all(result["status"] == "up_to_date" for result in results))
             checker.status(refresh=True)
             upstream.assert_called_once()
-        with patch("release_status.time.monotonic", return_value=111), patch("release_status.urlopen", return_value=self.response("v0.4.0")) as upstream:
+        with patch("release_status.time.monotonic", return_value=111), patch("release_status.urlopen", return_value=self.response("v0.5.0")) as upstream:
             self.assertEqual(checker.status()["status"], "up_to_date")
             upstream.assert_not_called()
             self.assertEqual(checker.status(refresh=True)["status"], "update_available")

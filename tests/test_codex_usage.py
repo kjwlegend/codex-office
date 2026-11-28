@@ -370,13 +370,13 @@ class UsageTests(unittest.TestCase):
         self.assertIn('id="page-models"', document)
         self.assertIn('id="page-methods"', document)
         self.assertEqual(document.count('id="app-sidebar"'), 1)
-        self.assertEqual(document.count('class="nav-label"'), 8)  # Six pages, locale control, and repository link.
+        self.assertEqual(document.count('class="nav-label"'), 9)  # Seven pages, locale control, and repository link.
         self.assertIn('id="locale-switch"', document)
         metadata = json.loads(re.search(r'<script id="app-release-data" type="application/json">(.*?)</script>', document).group(1))
         self.assertEqual(metadata["current_version"], f"v{VERSION}")
         self.assertEqual(metadata["repository_url"], "https://github.com/kjwlegend/codex-office")
         sidebar = re.search(r'<aside class="sidebar" id="app-sidebar".*?</aside>', document, re.DOTALL).group(0)
-        for page in ("overview", "agents", "projects", "models", "explore", "methods"):
+        for page in ("overview", "subscriptions", "agents", "projects", "models", "explore", "methods"):
             self.assertEqual(sidebar.count(f'data-page="{page}"'), 1)
         self.assertIn("window.WorkspaceSidebar", document)
         self.assertIn("--workspace-rail-width:64px", document)

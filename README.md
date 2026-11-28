@@ -52,19 +52,20 @@ Codex Office 以纯只读方式自动发现本机 **Codex、Claude Code、Gemini
 | 功能页面 | 核心价值 |
 | --- | --- |
 | **用量总览** | 一屏掌握 API 等价估算、总 Token（含缓存/输出微构成条）、模型续跑、缓存命中率环形图、**多 Agent 工具分布**卡片与带平滑曲线的每日趋势图。 |
+| **订阅与额度** | 自动读取 Codex `rate_limits` 与官方 Antigravity CLI（`agy`）配额，支持多窗口倒计时、历史多周期实测容量校准与剩余可消耗 Token 预估，并集成 S3 / R2 / 阿里云 OSS 多设备聚合面板。 |
 | **Agent 画布** | 在 2D 像素工坊、3D 办公室、单人隔间和 2D 关系图之间无缝切换，实时追踪跨工具协作、角色对话与待确认任务。 |
 | **项目投入与详情** | 展示活跃项目汇总、各项目使用的多工具胶囊标签与趋势微图，下钻查看单项目每日趋势与模型构成。 |
 | **模型使用** | 按供应商语义配色（OpenAI / Anthropic / Google / Antigravity）对比模型用量、占比与主/子代理分工。 |
-| **探索分析** | 内置「工具对比」等 7 个快捷视图，支持 **18 个维度**（含 Agent 工具、模型供应商、推理等级、热力图等）与图表/表格自由切换。 |
+| **探索分析** | 内置「工具对比」「设备对比」等 8 个快捷视图，支持 **19 个维度**（含设备、Agent 工具、模型供应商、推理等级、热力图等）与图表/表格自由切换。 |
 | **数据与口径** | 一览 6 大本地 Agent 工具接入状态与扫描目录，完整呈现计价覆盖率、未计价模型与透明计算公式。 |
 
 *以上预览图均使用虚构项目（Coffee Shop / Orbit Notes）、虚构 Agent 与合成用量数据生成。*
 
-## v0.3.5 主要更新
+## v0.4.1 主要更新
 
-- **全新 Obsidian & Electric Indigo 现代设计体系**：彻底告别传统森林绿风格，全站升级为纯净浅灰白建筑画布 + 曜石黑焦点卡片 + 电光靛蓝（`#4f46e5`）与钴蓝层次，重塑所有图表、热力图、2D 像素工坊、3D 办公室标牌与 2D 关系图配色。
-- **最新模型计价补齐**：更新 `pricing.json`，补齐 `gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-terra`、`gpt-6.1-luna` 与免费内置审查模型 `codex-auto-review` 的标准/长上下文价格，消除未计价缺口。
-- **多 Agent 工具全量接入与 2D 像素工坊**：统一支持 Codex、Claude Code、Gemini CLI、Antigravity（IDE/CLI）、Cursor、OpenCode 采集计价，以及暖木工坊 / 赛博夜班 / 森系庭院三套像素主题与双语角色结对对话。
+- **订阅额度监控与剩余可消耗 Token 预估**：新增「订阅与额度」页面与总览速览条。自动采集 Codex 日志中的 `rate_limits`（套餐档位、多重置窗口、精确倒计时与 Credits 余额）以及官方 Antigravity CLI（`agy -p /usage`）的 Gemini / Claude & GPT 多模型池实时配额；结合全设备历史多周期消耗实测反推满额容量，按当前缓存命中率与主力模型折算预估剩余可消耗 Token；同时支持为 Claude Code、Cursor 与 API 预算配置套餐预设。
+- **多设备 S3 / Cloudflare R2 / 阿里云 OSS 云端聚合**：新增纯 Python 标准库 SigV4 同步引擎（`python3 codex_usage.py sync` 及页面「立即云同步」），每台设备仅幂等同步脱敏小时级统计（保留长短上下文 `pricing_tier` 无损计价）与额度快照，无须常在线主机或额外依赖，并在全局筛选与探索分析新增「设备」维度。
+- **Obsidian & Electric Indigo 设计体系与多 Agent 全量接入**：延续现代浅灰白画布与电光靛蓝设计语言，统一支持 Codex、Claude Code、Gemini CLI、Antigravity（IDE/CLI）、Cursor、OpenCode 与 2D 像素工坊。
 
 ## 快速开始
 

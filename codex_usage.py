@@ -30,7 +30,7 @@ APP_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG = APP_DIR / "config.json"
 DEFAULT_PRICING = APP_DIR / "pricing.json"
 DEFAULT_DB = APP_DIR / ".codex-usage" / "usage.sqlite3"
-SCAN_VERSION = 6
+SCAN_VERSION = 7
 FORK_BOOTSTRAP_GAP_SECONDS = 3.0
 TOKEN_FIELDS = (
     "input_tokens",
@@ -145,6 +145,9 @@ def connect_db(path: Path) -> sqlite3.Connection:
         if column not in existing_columns:
             conn.execute(f"ALTER TABLE usage_events ADD COLUMN {column} {definition}")
     conn.commit()
+    from cloud_sync import ensure_sync_tables
+
+    ensure_sync_tables(conn)
     return conn
 
 
@@ -286,7 +289,12 @@ class ScanStats:
     removed: int = 0
 
 
-def scan_one_file(conn: sqlite3.Connection, path: Path, tz: ZoneInfo) -> tuple[bool, int, int, int]:
+def scan_one_file(
+    conn: sqlite3.Connection,
+    path: Path,
+    tz: ZoneInfo,
+    device_id: str = "local",
+) -> tuple[bool, int, int, int]:
     stat = path.stat()
     path_text = str(path)
     stored = conn.execute("SELECT * FROM files WHERE path = ?", (path_text,)).fetchone()
@@ -321,6 +329,10 @@ def scan_one_file(conn: sqlite3.Connection, path: Path, tz: ZoneInfo) -> tuple[b
     events = 0
     invalid = 0
     bytes_read = 0
+    from subscription_quota import extract_codex_quota_snapshot, save_quota_snapshot
+
+    last_quota_sig: dict[str, str] = {}
+    pending_latest_quota: dict[str, dict[str, Any]] = {}
 
     with path.open("rb") as handle:
         handle.seek(offset)
@@ -394,6 +406,24 @@ def scan_one_file(conn: sqlite3.Connection, path: Path, tz: ZoneInfo) -> tuple[b
 
             if record_type != "event_msg" or payload.get("type") != "token_count":
                 continue
+            quota_snap = extract_codex_quota_snapshot(timestamp_value, payload, device_id)
+            if quota_snap is not None:
+                lid = quota_snap["limit_id"]
+                sig = json.dumps(
+                    {
+                        "plan": quota_snap["plan_type"],
+                        "windows": [
+                            (w["slot"], w["window_minutes"], round(w["used_percent"], 1), w["resets_at_epoch"])
+                            for w in quota_snap["windows"]
+                        ],
+                        "credits": quota_snap["credits"],
+                    },
+                    separators=(",", ":"),
+                )
+                pending_latest_quota[lid] = quota_snap
+                if last_quota_sig.get(lid) != sig:
+                    save_quota_snapshot(conn, quota_snap)
+                    last_quota_sig[lid] = sig
             info = payload.get("info")
             if not isinstance(info, dict):
                 continue
@@ -458,6 +488,9 @@ def scan_one_file(conn: sqlite3.Connection, path: Path, tz: ZoneInfo) -> tuple[b
 
         final_offset = handle.tell()
 
+    for quota_snap in pending_latest_quota.values():
+        save_quota_snapshot(conn, quota_snap)
+
     conn.execute(
         """
         INSERT OR REPLACE INTO files
@@ -497,13 +530,14 @@ def scan_usage(
     quick_end: date | None = None,
     quiet: bool = False,
     sources: dict[str, list[Path]] | None = None,
+    device_id: str = "local",
 ) -> ScanStats:
     files = discover_files(codex_home, quick_start, quick_end)
     stats = ScanStats(discovered=len(files))
     discovered_paths = {str(path) for path in files}
     for index, path in enumerate(files, 1):
         try:
-            changed, events, invalid, bytes_read = scan_one_file(conn, path, tz)
+            changed, events, invalid, bytes_read = scan_one_file(conn, path, tz, device_id=device_id)
         except (OSError, json.JSONDecodeError) as exc:
             if not quiet:
                 print(f"Warning: skipped {path}: {exc}", file=sys.stderr)
@@ -630,8 +664,12 @@ class PriceBook:
                 "uncached_input_tokens": max(0, int(event.get("input_tokens", 0)) - int(event.get("cached_input_tokens", 0))),
             }
         # Long-context pricing depends on request input, not model capacity.
-        request_input_tokens = int(event.get("input_tokens", 0))
-        tier = "long" if request_input_tokens > self.long_threshold and entry.get("long") else "short"
+        # Pre-aggregated remote buckets carry their exact pricing_tier ("short" | "long").
+        if event.get("is_bucket"):
+            tier = "long" if event.get("pricing_tier") == "long" and entry.get("long") else "short"
+        else:
+            request_input_tokens = int(event.get("input_tokens", 0))
+            tier = "long" if request_input_tokens > self.long_threshold and entry.get("long") else "short"
         rates = entry.get(tier) or entry.get("short")
         input_tokens = int(event.get("input_tokens", 0))
         cached_tokens = min(input_tokens, int(event.get("cached_input_tokens", 0)))
@@ -662,7 +700,13 @@ class PriceBook:
         }
 
 
-def query_events(conn: sqlite3.Connection, start: date, end: date) -> list[dict[str, Any]]:
+def query_events(
+    conn: sqlite3.Connection,
+    start: date,
+    end: date,
+    local_device: dict[str, str] | None = None,
+    include_remote: bool = False,
+) -> list[dict[str, Any]]:
     rows = conn.execute(
         """
         SELECT timestamp, day, local_hour, weekday, cwd, model, session_id,
@@ -676,14 +720,45 @@ def query_events(conn: sqlite3.Connection, start: date, end: date) -> list[dict[
         """,
         (start.isoformat(), end.isoformat()),
     ).fetchall()
-    return [dict(row) for row in rows]
+    local_id = (local_device or {}).get("device_id", "local")
+    local_name = (local_device or {}).get("device_name", "本机")
+    events: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        item["device_id"] = local_id
+        item["device_name"] = local_name
+        events.append(item)
+    if include_remote:
+        from cloud_sync import query_remote_bucket_events
+
+        events.extend(
+            query_remote_bucket_events(
+                conn,
+                start_day=start.isoformat(),
+                end_day=end.isoformat(),
+                local_device_id=local_id,
+            )
+        )
+        events.sort(key=lambda e: (str(e.get("day") or ""), str(e.get("timestamp") or "")))
+    return events
 
 
-def query_day_range(conn: sqlite3.Connection) -> tuple[date | None, date | None]:
+def query_day_range(conn: sqlite3.Connection, include_remote: bool = False) -> tuple[date | None, date | None]:
     row = conn.execute("SELECT MIN(day) AS first_day, MAX(day) AS last_day FROM usage_events").fetchone()
-    if row is None or not row["first_day"] or not row["last_day"]:
+    first_day = row["first_day"] if row is not None else None
+    last_day = row["last_day"] if row is not None else None
+    if include_remote:
+        remote_row = conn.execute(
+            "SELECT MIN(day) AS first_day, MAX(day) AS last_day FROM remote_usage_buckets"
+        ).fetchone()
+        if remote_row is not None:
+            if remote_row["first_day"] and (not first_day or remote_row["first_day"] < first_day):
+                first_day = remote_row["first_day"]
+            if remote_row["last_day"] and (not last_day or remote_row["last_day"] > last_day):
+                last_day = remote_row["last_day"]
+    if not first_day or not last_day:
         return None, None
-    return date.fromisoformat(row["first_day"]), date.fromisoformat(row["last_day"])
+    return date.fromisoformat(first_day), date.fromisoformat(last_day)
 
 
 def empty_aggregate(day: str = "", project: str = "", project_path: str = "", model: str = "") -> dict[str, Any]:
@@ -694,6 +769,7 @@ def empty_aggregate(day: str = "", project: str = "", project_path: str = "", mo
         "model": model,
         "calls": 0,
         "cache_hit_calls": 0,
+        "bucket_sessions": 0,
         "input_tokens": 0,
         "uncached_input_tokens": 0,
         "cached_input_tokens": 0,
@@ -712,8 +788,12 @@ def empty_aggregate(day: str = "", project: str = "", project_path: str = "", mo
 
 
 def add_event(target: dict[str, Any], event: dict[str, Any], price: dict[str, Any]) -> None:
-    target["calls"] += 1
-    if int(event.get("cached_input_tokens", 0)) > 0:
+    calls = int(event.get("calls", 1)) if event.get("is_bucket") else 1
+    target["calls"] += calls
+    if event.get("is_bucket"):
+        target["cache_hit_calls"] += int(event.get("cache_hit_calls", 0))
+        target["bucket_sessions"] = int(target.get("bucket_sessions", 0)) + int(event.get("sessions", 0))
+    elif int(event.get("cached_input_tokens", 0)) > 0:
         target["cache_hit_calls"] += 1
     for field in (
         "input_tokens",
@@ -729,10 +809,10 @@ def add_event(target: dict[str, Any], event: dict[str, Any], price: dict[str, An
     target["cache_savings_usd"] += float(price.get("savings", 0.0))
     target["cache_opportunity_usd"] += float(price.get("potential_additional_savings", 0.0))
     if price.get("known"):
-        target["known_price_calls"] += 1
+        target["known_price_calls"] += calls
         target["known_price_tokens"] += int(event.get("total_tokens", 0))
     else:
-        target["unknown_price_calls"] += 1
+        target["unknown_price_calls"] += calls
         target["unknown_price_tokens"] += int(event.get("total_tokens", 0))
 
 
@@ -747,6 +827,13 @@ def finalize_aggregate(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def _resolve_event_project(event: dict[str, Any], resolver: ProjectResolver) -> tuple[str, str]:
+    if event.get("is_bucket"):
+        proj = str(event.get("project") or event.get("cwd") or "unknown")
+        return proj, proj
+    return resolver.resolve(str(event.get("cwd") or "unknown"))
+
+
 def aggregate_events(
     events: Iterable[dict[str, Any]],
     resolver: ProjectResolver,
@@ -755,7 +842,7 @@ def aggregate_events(
     grouped: dict[tuple[str, str, str], dict[str, Any]] = {}
     total = empty_aggregate()
     for event in events:
-        project, project_path = resolver.resolve(str(event.get("cwd") or "unknown"))
+        project, project_path = _resolve_event_project(event, resolver)
         key = (str(event["day"]), project, str(event.get("model") or "unknown"))
         if key not in grouped:
             grouped[key] = empty_aggregate(key[0], key[1], project_path, key[2])
@@ -834,7 +921,9 @@ def quick_dimension_values(
     model = str(event.get("model") or "unknown")
     cwd = str(event.get("cwd") or "unknown")
     agent_tool = str(event.get("agent_tool") or "codex")
+    device_label = str(event.get("device_name") or event.get("device_id") or "本机")
     return [
+        ("device", device_label, device_label.lower()),
         ("agent_tool", agent_tool, agent_tool.lower()),
         ("project", project, project.lower()),
         ("model", model, model.lower()),
@@ -867,7 +956,7 @@ def build_quick_stats(
     """Aggregate one event set across every dashboard quick-stat dimension."""
     groups: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     for event in events:
-        project, project_path = resolver.resolve(str(event.get("cwd") or "unknown"))
+        project, project_path = _resolve_event_project(event, resolver)
         price = price_book.cost(event)
         session_id = str(event.get("session_id") or "")
         for dimension, label, order in quick_dimension_values(event, project, project_path):
@@ -894,7 +983,7 @@ def build_quick_stats(
         for target in dimension_groups.values():
             session_ids = target.pop("_session_ids")
             finalize_aggregate(target)
-            target["sessions"] = len(session_ids)
+            target["sessions"] = len(session_ids) + int(target.get("bucket_sessions", 0))
             calls = int(target["calls"])
             output_tokens = int(target["output_tokens"])
             total_tokens = int(target["total_tokens"])
@@ -1264,6 +1353,7 @@ def build_explorer_data(events, resolver, price_book):
         "day", "project", "project_path", "model", "session", "hour", "workspace",
         "source_surface", "originator", "reasoning_effort", "agent_type",
         "agent_nickname", "cli_version", "model_provider", "context_window", "agent_tool",
+        "device",
     ]
     numeric = [key for key, value in empty_aggregate().items() if isinstance(value, (int, float))]
     dictionaries = {key: [] for key in dimensions}
@@ -1271,9 +1361,10 @@ def build_explorer_data(events, resolver, price_book):
     sessions = {}
     groups = {}
     for event in events:
-        project, project_path = resolver.resolve(str(event.get("cwd") or "unknown"))
+        project, project_path = _resolve_event_project(event, resolver)
         sid = str(event.get("session_id") or "")
         session = sessions.setdefault(sid, len(sessions)) if sid else None
+        device_label = str(event.get("device_name") or event.get("device_id") or "本机")
         values = [
             event["day"], project, project_path, str(event.get("model") or "unknown"),
             session, int(event.get("local_hour") or 0), str(event.get("cwd") or "unknown"),
@@ -1283,6 +1374,7 @@ def build_explorer_data(events, resolver, price_book):
             str(event.get("agent_nickname") or "未命名"), str(event.get("cli_version") or "unknown"),
             str(event.get("model_provider") or "unknown"), int(event.get("context_window") or 0),
             str(event.get("agent_tool") or "codex"),
+            device_label,
         ]
         key = []
         for dimension, value in zip(dimensions, values):
@@ -1322,8 +1414,11 @@ def dashboard_html(
         "analysis_rows": overview.get("analysis_rows", rows),
         "total": total,
         "overview": {key: value for key, value in overview.items()
-                     if key not in ("analysis_rows", "explorer", "quick_stats")},
+                     if key not in ("analysis_rows", "explorer", "quick_stats", "subscriptions", "devices")},
         "explorer": overview.get("explorer"),
+        "subscriptions": overview.get("subscriptions"),
+        "devices": overview.get("devices"),
+        "sync_warning": overview.get("sync_warning", ""),
         "start": start.isoformat(),
         "end": end.isoformat(),
         "generated_at": datetime.now(ZoneInfo(timezone)).isoformat(timespec="seconds"),
@@ -1380,16 +1475,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     dashboard = sub.add_parser("dashboard", help="Generate a local interactive HTML dashboard")
     add_common_report_args(dashboard)
+    dashboard.add_argument("--no-cloud-sync", action="store_true", help="Skip S3/R2/OSS cloud sync during dashboard generation")
     dashboard.add_argument("--output", type=Path, default=APP_DIR / "codex-usage-report.html")
     dashboard.add_argument("--open", action="store_true", help="Open the generated dashboard in the default browser")
 
     server = sub.add_parser("serve", help="Refresh usage, then serve the dashboard and passive Agent canvas on localhost")
     add_common_report_args(server)
+    server.add_argument("--no-cloud-sync", action="store_true", help="Skip automatic cloud sync on startup")
     server.add_argument("--port", type=int, default=8766)
     server.add_argument("--refresh-seconds", type=int, default=5)
     server.add_argument("--no-refresh", action="store_true", help="Serve the existing dashboard without updating usage or regenerating HTML")
     server.add_argument("--output", type=Path, default=APP_DIR / "codex-usage-report.html")
     server.add_argument("--open", action="store_true")
+
+    sync_cmd = sub.add_parser("sync", help="Sync hourly device rollups and quota snapshots with S3 / R2 / Aliyun OSS")
+    sync_cmd.add_argument("--test", action="store_true", help="Test S3/R2/OSS connectivity without uploading or downloading")
+    sync_cmd.add_argument("--push-only", action="store_true", help="Only upload this device's snapshot")
+    sync_cmd.add_argument("--pull-only", action="store_true", help="Only download snapshots from other devices")
+    sync_cmd.add_argument("--no-scan", action="store_true", help="Skip local log scan before pushing")
+    sync_cmd.add_argument("--json", action="store_true", help="Print sync result as JSON")
     return parser
 
 
@@ -1432,7 +1536,10 @@ def serve_workbench(
     sources: dict[str, list[Path]] | None = None,
 ) -> int:
     from workspace_server import serve
-    def refresh_usage():
+    from cloud_sync import list_devices_summary, parse_s3_config, resolve_device_identity
+    from subscription_quota import build_subscriptions_report
+
+    def _run_dashboard_subprocess(extra_flags: list[str] | None = None):
         import subprocess
         command = [sys.executable, str(APP_DIR / "codex_usage.py")]
         if sources is None:
@@ -1455,13 +1562,58 @@ def serve_workbench(
             "dashboard", "--days", str(args.days),
             "--output", str(args.output.expanduser().resolve()),
         ]
+        if extra_flags:
+            command += extra_flags
         result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                 text=True, cwd=APP_DIR)
         if result.returncode:
             lines = result.stderr.strip().splitlines()
             raise RuntimeError(lines[-1] if lines else "用量更新失败，已保留原报表")
+
+    def refresh_usage():
+        flags = ["--no-cloud-sync"] if getattr(args, "no_cloud_sync", False) else []
+        _run_dashboard_subprocess(flags)
+
+    s3_cfg = parse_s3_config(config)
+
+    def sync_cloud_job():
+        import subprocess
+        command = [
+            sys.executable, str(APP_DIR / "codex_usage.py"),
+            "--db", str(args.db.expanduser().resolve()),
+            "--config", str(args.config.expanduser().resolve()),
+            "--pricing", str(args.pricing.expanduser().resolve()),
+            "sync", "--json",
+        ]
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, cwd=APP_DIR)
+        if result.returncode:
+            lines = (result.stderr or result.stdout).strip().splitlines()
+            raise RuntimeError(lines[-1] if lines else "云端同步失败")
+        detail = json.loads(result.stdout) if result.stdout.strip().startswith("{") else {}
+        # Regenerate HTML snapshot with newly pulled remote buckets (skip redundant cloud sync).
+        _run_dashboard_subprocess(["--no-scan", "--no-cloud-sync"])
+        return detail
+
+    def subscriptions_provider():
+        fresh_config = load_json(args.config)
+        fresh_pricing = load_json(args.pricing)
+        tz_live = ZoneInfo(str(fresh_config.get("timezone", "Asia/Shanghai")))
+        c = connect_db(args.db)
+        try:
+            dev = resolve_device_identity(fresh_config, args.db)
+            devs = list_devices_summary(c, fresh_config, args.db)
+            subs = build_subscriptions_report(c, fresh_config, PriceBook(fresh_pricing), tz_live, dev, devices_summary=devs)
+            return {"subscriptions": subs, "devices": devs}
+        finally:
+            c.close()
+
     try:
-        kwargs: dict[str, Any] = {"refresh_usage": refresh_usage}
+        kwargs: dict[str, Any] = {
+            "refresh_usage": refresh_usage,
+            "sync_cloud": sync_cloud_job if s3_cfg.is_configured else None,
+            "subscriptions_provider": subscriptions_provider,
+        }
         if sources is not None:
             kwargs["sources"] = sources
         return serve(args.codex_home, ProjectResolver(config), args.db.parent / "agent-graph.sqlite3",
@@ -1496,12 +1648,80 @@ def main(argv: list[str] | None = None) -> int:
     conn = None
     try:
         conn = connect_db(args.db)
+        from cloud_sync import (
+            CloudSyncError,
+            list_devices_summary,
+            parse_s3_config,
+            resolve_device_identity,
+            sync_with_cloud,
+        )
+        from subscription_quota import build_subscriptions_report, collect_antigravity_cli_quotas
+
+        local_device = resolve_device_identity(config, args.db)
+        price_book = PriceBook(pricing)
+
+        def maybe_collect_antigravity_quota() -> None:
+            if sources is None or "antigravity" not in sources:
+                return
+            collect_antigravity_cli_quotas(conn, local_device["device_id"], config)
+
+        if args.command == "sync":
+            if not args.test and not args.no_scan and not args.pull_only:
+                scan_kwargs = {"sources": sources} if sources is not None else {}
+                stats = scan_usage(conn, args.codex_home, tz, quiet=args.json, device_id=local_device["device_id"], **scan_kwargs)
+                maybe_collect_antigravity_quota()
+                if not args.json:
+                    print_scan_stats(stats)
+            try:
+                result = sync_with_cloud(
+                    conn,
+                    config,
+                    args.db,
+                    ProjectResolver(config),
+                    long_threshold=price_book.long_threshold,
+                    push=not args.pull_only,
+                    pull=not args.push_only,
+                    test_only=args.test,
+                )
+            except CloudSyncError as exc:
+                print(f"Cloud sync error: {exc}", file=sys.stderr)
+                return 2
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                if result.get("skipped"):
+                    print(f"Cloud sync skipped: {result.get('reason')}")
+                elif result.get("test_only"):
+                    cfg_sum = result["config"]
+                    print(f"Cloud sync OK ({cfg_sum['provider_label']} · {cfg_sum['bucket']} · {result['elapsed_ms']}ms)")
+                else:
+                    pushed = result.get("pushed") or {}
+                    pulled = result.get("pulled") or {}
+                    print(
+                        f"Cloud sync complete ({result['elapsed_ms']}ms): "
+                        f"pushed {pushed.get('buckets', 0)} buckets ({pushed.get('bytes_gz', 0):,} B gz), "
+                        f"pulled {len(pulled.get('updated_devices') or [])} updated / "
+                        f"{pulled.get('unchanged_devices', 0)} unchanged remote devices."
+                    )
+                    for err in pulled.get("errors") or []:
+                        print(f"Warning: {err}", file=sys.stderr)
+            return 0 if result.get("ok") or result.get("skipped") else 2
+
         if args.command == "scan":
             quick_start = None
             if args.days:
                 quick_start = datetime.now(tz).date() - timedelta(days=max(1, args.days) - 1)
             scan_kwargs = {"sources": sources} if sources is not None else {}
-            stats = scan_usage(conn, args.codex_home, tz, quick_start=quick_start, quiet=args.quiet, **scan_kwargs)
+            stats = scan_usage(
+                conn,
+                args.codex_home,
+                tz,
+                quick_start=quick_start,
+                quiet=args.quiet,
+                device_id=local_device["device_id"],
+                **scan_kwargs,
+            )
+            maybe_collect_antigravity_quota()
             if not args.quiet:
                 print_scan_stats(stats)
             return 0
@@ -1516,11 +1736,44 @@ def main(argv: list[str] | None = None) -> int:
             quick_start = start if args.quick_scan else None
             quick_end = end if args.quick_scan else None
             scan_kwargs = {"sources": sources} if sources is not None else {}
-            stats = scan_usage(conn, args.codex_home, tz, quick_start=quick_start, quick_end=quick_end, **scan_kwargs)
+            stats = scan_usage(
+                conn,
+                args.codex_home,
+                tz,
+                quick_start=quick_start,
+                quick_end=quick_end,
+                device_id=local_device["device_id"],
+                **scan_kwargs,
+            )
+            maybe_collect_antigravity_quota()
             print_scan_stats(stats)
 
-        events = query_events(conn, start, end)
-        rows, total = aggregate_events(events, ProjectResolver(config), PriceBook(pricing))
+        sync_warning = ""
+        s3_cfg = parse_s3_config(config)
+        if (
+            args.command in {"dashboard", "serve"}
+            and s3_cfg.is_configured
+            and s3_cfg.auto_sync_on_refresh
+            and not getattr(args, "no_cloud_sync", False)
+        ):
+            try:
+                sync_res = sync_with_cloud(
+                    conn,
+                    config,
+                    args.db,
+                    ProjectResolver(config),
+                    long_threshold=price_book.long_threshold,
+                )
+                pulled_errs = (sync_res.get("pulled") or {}).get("errors") or []
+                if pulled_errs:
+                    sync_warning = "部分远端设备同步失败：" + "; ".join(pulled_errs[:2])
+            except CloudSyncError as exc:
+                sync_warning = f"云端同步暂不可用，已使用本地与缓存数据：{exc}"
+                print(f"Warning: {sync_warning}", file=sys.stderr)
+
+        include_remote = True
+        events = query_events(conn, start, end, local_device=local_device, include_remote=include_remote)
+        rows, total = aggregate_events(events, ProjectResolver(config), price_book)
 
         if args.command == "report":
             if args.format == "table":
@@ -1543,30 +1796,43 @@ def main(argv: list[str] | None = None) -> int:
                     print(content)
             return 0
 
-        overall_start, overall_end = query_day_range(conn)
+        overall_start, overall_end = query_day_range(conn, include_remote=include_remote)
         if overall_start is None or overall_end is None:
             overall_start, overall_end = start, end
-        overall_events = query_events(conn, overall_start, overall_end)
+        overall_events = query_events(
+            conn, overall_start, overall_end, local_device=local_device, include_remote=include_remote
+        )
         overall_rows, overall_total = aggregate_events(
-            overall_events, ProjectResolver(config), PriceBook(pricing)
+            overall_events, ProjectResolver(config), price_book
         )
         month_end = datetime.now(tz).date()
         month_start = month_end - timedelta(days=29)
-        month_events = query_events(conn, month_start, month_end)
+        month_events = query_events(
+            conn, month_start, month_end, local_device=local_device, include_remote=include_remote
+        )
         _, month_total = aggregate_events(
-            month_events, ProjectResolver(config), PriceBook(pricing)
+            month_events, ProjectResolver(config), price_book
         )
         quick_scopes, quick_stats = build_quick_scopes(
             overall_events,
             month_end,
             ProjectResolver(config),
-            PriceBook(pricing),
+            price_book,
         )
         manager_summary = management_summary(
             overall_events,
             month_end,
             ProjectResolver(config),
-            PriceBook(pricing),
+            price_book,
+        )
+        devices_summary = list_devices_summary(conn, config, args.db)
+        subscriptions_report = build_subscriptions_report(
+            conn,
+            config,
+            price_book,
+            tz,
+            local_device,
+            devices_summary=devices_summary,
         )
         overview = {
             "overall": {
@@ -1584,7 +1850,10 @@ def main(argv: list[str] | None = None) -> int:
             "quick_scopes": quick_scopes,
             "quick_stats": quick_stats,
             "management_summary": manager_summary,
-            "explorer": build_explorer_data(overall_events, ProjectResolver(config), PriceBook(pricing)),
+            "explorer": build_explorer_data(overall_events, ProjectResolver(config), price_book),
+            "devices": devices_summary,
+            "subscriptions": subscriptions_report,
+            "sync_warning": sync_warning,
         }
 
         output = args.output.expanduser().resolve()

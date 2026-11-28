@@ -77,7 +77,7 @@ class WorkspaceStartupTests(unittest.TestCase):
         self.output.write_text("previous snapshot", encoding="utf-8")
 
     def test_first_launch_builds_report_before_serving_with_custom_sources(self):
-        def start(home, resolver, hierarchy, output, port, interval, open_browser, refresh_usage=None):
+        def start(home, resolver, hierarchy, output, port, interval, open_browser, refresh_usage=None, **_kwargs):
             self.assertTrue(callable(refresh_usage))
             report = self.read_report()
             self.assertEqual(report["total"]["total_tokens"], 1000)

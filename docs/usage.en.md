@@ -38,15 +38,15 @@ Replace example paths with real directories and quote paths containing spaces. S
 
 Offline HTML includes its resources and does not download fonts, scripts, or 3D models. Language and accounting filters still work, but characters do not play active-work effects and historical records are not represented as current observations.
 
-The sidebar GitHub icon opens the repository. The version button shows **v0.3.5** and opens a release comparison. Opening this panel asks the local service for the latest published GitHub release, with states for a newer release, an up-to-date version, a newer local version or no published release. **Check for updates** retries the check. Ordinary reporting and offline files do not check GitHub. Requests contain only the public repository address and application version, without local chat or usage records.
+The sidebar GitHub icon opens the repository. The version button shows **v0.4.1** and opens a release comparison. Opening this panel asks the local service for the latest published GitHub release, with states for a newer release, an up-to-date version, a newer local version or no published release. **Check for updates** retries the check. Ordinary reporting and offline files do not check GitHub. Requests contain only the public repository address and application version, without local chat or usage records.
 
 ## 2. Language, navigation, and global filters
 
-The shared navigation rail contains Overview, Agent canvas, Projects, Models, Explore, and Data & methodology. Hover or keyboard-focus an icon to see its name. Narrow screens use top navigation.
+The shared navigation rail contains Overview, Subscriptions & quotas, Agent canvas, Projects, Models, Explore, and Data & methodology. Hover or keyboard-focus an icon to see its name. Narrow screens use top navigation.
 
 Use **EN / 中** to switch language. The preference is local and the URL fragment carries `lang=en` or `lang=zh-CN`. This is not machine translation of your chats: project names, task excerpts, and other user content retain their original text.
 
-Global filters offer Today, Yesterday, Last 7 / 30 / 90 days, All history, and custom dates, plus agent tool, project, and model filters. Custom ranges include both endpoints and apply when submitted. The headline cost, multi-agent tool cards, charts, rankings, and node usage change together.
+Global filters offer Today, Yesterday, Last 7 / 30 / 90 days, All history, and custom dates, plus device, agent tool, project, and model filters. Custom ranges include both endpoints and apply when submitted. The headline cost, multi-agent tool cards, charts, rankings, and node usage change together.
 
 All history means records available in the current local index, not all server-side activity since account creation. Today and Yesterday use the current date in the reporting timezone; the usage snapshot timestamp still determines data freshness. The default 30-day dashboard still performs full discovery and includes indexed historical analysis data; `--days 30` does not limit discovery to recently created files.
 
@@ -74,11 +74,18 @@ Rankings show investment, not revenue, output quality, or ROI. Identical project
 
 Inspect usage, pricing coverage, and main-agent / subagent distribution. A global model selection affects the other pages. An unpriced model has no matching local price entry; that does not prove there is no official price.
 
+### Subscriptions & Multi-Device Cloud Sync
+
+- **Auto-discovered Codex quotas**: Scanning Codex session logs automatically captures `rate_limits` (plan tier, primary/secondary windows such as 5h / 7d, `used_percent`, `resets_at`, and credits balance), detects elapsed reset windows, and calibrates empirical remaining tokens based on your historical usage and cache-hit rate.
+- **Auto-fetched Antigravity / Gemini quotas**: When the official Antigravity CLI (`agy`) is installed and signed in, refreshes invoke `agy -p /usage --output-format json` on demand (with a 5-minute cooldown) to fetch live 5h/weekly remaining percentages, exact reset timestamps, and AI credits across model groups.
+- **Custom plans & budgets**: Configure `subscriptions` in `config.json` with built-in presets (`claude_pro`, `claude_max_5x`, `claude_max_20x`, `antigravity_pro`, `antigravity_ultra`, `cursor_pro`) or custom `monthly_budget_usd` / rolling windows.
+- **S3 / Cloudflare R2 / Aliyun OSS aggregation**: Configure `cloud_sync` in `config.json` (`provider: "r2"`, `"oss"`, or `"s3"`). Each device uploads only its privacy-safe hourly rollup snapshot and quota snapshots (`< 50 KB` gzipped). Run `python3 codex_usage.py sync --test` to verify credentials, `python3 codex_usage.py sync` to sync manually, or click **Sync now** in the UI.
+
 ### Explore
 
 Start with a preset or choose a dimension, metric, and sort order manually. Switch between charts and paginated tables.
 
-The 18 dimensions are agent tool, project, model, project × model, date, month, weekday, hour, weekday × hour, working directory, main/subagent type, subagent role, source surface, originator, reasoning effort, Codex version, model provider, and context window.
+The 19 dimensions are device, agent tool, project, model, project × model, date, month, weekday, hour, weekday × hour, working directory, main/subagent type, subagent role, source surface, originator, reasoning effort, Codex version, model provider, and context window.
 
 Metrics include cost, total/input/output/cached/reasoning tokens, continuations, chats, cache-hit rates, unpriced usage, averages per continuation, and estimated cache savings. Group rates use aggregated counters, not a simple average of percentages. The heatmap shows usage patterns, not personal working hours.
 

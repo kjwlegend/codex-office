@@ -1,5 +1,20 @@
 {
   "timezone": "Asia/Shanghai",
   "project_mode": "git",
-  "project_aliases": {}
+  "project_aliases": {},
+  "device_name": "",
+  "cloud_sync": {
+    "enabled": false,
+    "provider": "r2",
+    "account_id": "",
+    "region": "auto",
+    "bucket": "",
+    "prefix": "codex-office",
+    "endpoint": "",
+    "addressing_style": "auto",
+    "access_key_id": "${CODEX_OFFICE_S3_ACCESS_KEY_ID}",
+    "secret_access_key": "${CODEX_OFFICE_S3_SECRET_ACCESS_KEY}",
+    "auto_sync_on_refresh": true
+  },
+  "subscriptions": []
 }

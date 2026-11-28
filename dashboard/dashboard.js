@@ -50,13 +50,13 @@
     return '';
   }
   const modelIcon = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>';
-  const numeric = report.explorer?.numeric || ['calls','cache_hit_calls','input_tokens','uncached_input_tokens','cached_input_tokens','cache_write_input_tokens','output_tokens','reasoning_output_tokens','total_tokens','estimated_cost_usd','cache_savings_usd','cache_opportunity_usd','known_price_calls','unknown_price_calls','known_price_tokens','unknown_price_tokens'];
+  const numeric = report.explorer?.numeric || ['calls','cache_hit_calls','bucket_sessions','input_tokens','uncached_input_tokens','cached_input_tokens','cache_write_input_tokens','output_tokens','reasoning_output_tokens','total_tokens','estimated_cost_usd','cache_savings_usd','cache_opportunity_usd','known_price_calls','unknown_price_calls','known_price_tokens','unknown_price_tokens'];
   const records = report.explorer ? report.explorer.rows.map(values => {
-    const row = {agent_tool:'codex'};
+    const row = {agent_tool:'codex', device:report.devices?.local_device?.device_name || '本机'};
     report.explorer.dimensions.forEach((key, i) => { row[key] = report.explorer.dictionaries[key][values[i]]; });
     numeric.forEach((key, i) => { row[key] = values[report.explorer.dimensions.length + i]; });
     return row;
-  }) : (report.analysis_rows || report.rows).map(row => ({agent_tool:'codex',...row, session:null}));
+  }) : (report.analysis_rows || report.rows).map(row => ({agent_tool:'codex', device:report.devices?.local_device?.device_name || '本机', ...row, session:null}));
   const latest = report.generated_at.slice(0,10);
   const calendarDay=()=>{try{const p=new Intl.DateTimeFormat('en',{timeZone:report.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const get=t=>p.find(x=>x.type===t).value;return get('year')+'-'+get('month')+'-'+get('day');}catch(_){return new Date().toISOString().slice(0,10);}};
   let today=calendarDay();
@@ -66,15 +66,15 @@
     '7d':[shiftDay(today,-6),today], '30d':[shiftDay(today,-29),today],
     '90d':[shiftDay(today,-89),today], overall:[earliest,today]
   };
-  const pageNames = i18n.dictionary({overview:'总览',agents:'Agent 画布',projects:'项目',models:'模型',explore:'探索分析',methods:'数据与口径'});
-  const pageTitles = i18n.dictionary({overview:'用量总览',agents:'Agent 工作画布',projects:'项目投入',models:'模型使用',explore:'探索分析',methods:'数据与口径'});
-  const descriptions = i18n.dictionary({overview:'统一洞察 Codex、Claude Code、Gemini CLI、Antigravity 等多 Agent 投入与变化。',agents:'跨工具、跨项目观察多 Agent 像素工作室、实时状态与协作对话。',projects:'从投入分布到项目详情，找到多 Agent 用量背后的变化。',models:'查看跨供应商模型用量、成本构成与代理分工。',explore:'在同一筛选范围内，从更多角度理解你的多端用量。',methods:'了解多端接入状态、计价覆盖与每个指标的含义。'});
-  const dimensions = i18n.dictionary({agent_tool:'Agent 工具',project:'项目',model:'模型',project_model:'项目 × 模型',day:'日期',month:'月份',weekday:'星期',hour:'小时',heatmap:'星期 × 小时',workspace:'工作目录',agent_type:'主 / 子代理',agent_nickname:'子代理角色',source_surface:'来源入口',originator:'发起端',reasoning_effort:'推理等级',cli_version:'Codex 版本',model_provider:'模型供应商',context_window:'上下文窗口'});
+  const pageNames = i18n.dictionary({overview:'总览',subscriptions:'订阅与额度',agents:'Agent 画布',projects:'项目',models:'模型',explore:'探索分析',methods:'数据与口径'});
+  const pageTitles = i18n.dictionary({overview:'用量总览',subscriptions:'订阅额度与多设备聚合',agents:'Agent 工作画布',projects:'项目投入',models:'模型使用',explore:'探索分析',methods:'数据与口径'});
+  const descriptions = i18n.dictionary({overview:'统一洞察 Codex、Claude Code、Gemini CLI、Antigravity 等多 Agent 投入与变化。',subscriptions:'查看各订阅剩余额度、重置倒计时、预估可消耗 Token 与多设备云端聚合状态。',agents:'跨工具、跨项目观察多 Agent 像素工作室、实时状态与协作对话。',projects:'从投入分布到项目详情，找到多 Agent 用量背后的变化。',models:'查看跨供应商模型用量、成本构成与代理分工。',explore:'在同一筛选范围内，从更多角度理解你的多端用量。',methods:'了解多端接入状态、计价覆盖与每个指标的含义。'});
+  const dimensions = i18n.dictionary({device:'设备',agent_tool:'Agent 工具',project:'项目',model:'模型',project_model:'项目 × 模型',day:'日期',month:'月份',weekday:'星期',hour:'小时',heatmap:'星期 × 小时',workspace:'工作目录',agent_type:'主 / 子代理',agent_nickname:'子代理角色',source_surface:'来源入口',originator:'发起端',reasoning_effort:'推理等级',cli_version:'Codex 版本',model_provider:'模型供应商',context_window:'上下文窗口'});
   const metrics = i18n.dictionary({estimated_cost_usd:'已计价金额',total_tokens:'总 Token',calls:'模型续跑',token_cache_hit_rate:'缓存命中率',cached_input_tokens:'缓存命中 Token',cache_savings_usd:'缓存节省估算',input_tokens:'输入 Token',uncached_input_tokens:'未缓存输入 Token',cache_write_input_tokens:'缓存写入 Token',output_tokens:'输出 Token',reasoning_output_tokens:'推理 Token',reasoning_ratio:'推理占输出',request_cache_hit_rate:'请求命中率',sessions:'会话数',unknown_price_calls:'未计价续跑',unknown_price_tokens:'未计价 Token',average_tokens_per_call:'平均每次 Token',average_cost_per_call:'每次已计价续跑金额'});
   const rateMetrics = new Set(['token_cache_hit_rate','reasoning_ratio','request_cache_hit_rate']);
   metrics.cache_opportunity_usd = '理论额外节省上限';
   const moneyMetrics = new Set(['estimated_cost_usd','cache_savings_usd','average_cost_per_call','cache_opportunity_usd']);
-  const state = {page:'overview',start:report.start,end:report.end,tool:'',project:'',model:'',scope:Object.keys(scopes).find(k => scopes[k][0] === report.start && scopes[k][1] === report.end) || 'custom',trend:'estimated_cost_usd',projectSort:'estimated_cost_usd',search:'',detail:false,returnProject:'',dimension:'project',metric:'estimated_cost_usd',sort:'desc',view:'chart',preset:'project',pageIndex:0};
+  const state = {page:'overview',start:report.start,end:report.end,device:'',tool:'',project:'',model:'',scope:Object.keys(scopes).find(k => scopes[k][0] === report.start && scopes[k][1] === report.end) || 'custom',trend:'estimated_cost_usd',projectSort:'estimated_cost_usd',search:'',detail:false,returnProject:'',dimension:'project',metric:'estimated_cost_usd',sort:'desc',view:'chart',preset:'project',pageIndex:0};
   let current = [], currentTotal, projectGroups = [], modelGroups = [], toolGroups = [], selectedDay = '', lastDayTrigger, tipCounter = 0, projectExpanded = false, dateError='', observationConnected=false,dateEditing=false;
   const tips = new Map();
   // Match the existing report's project-name grouping; work directories stay a separate dimension.
@@ -83,7 +83,7 @@
     const total = Object.fromEntries(numeric.map(k => [k,0]));
     const sessions = new Set();
     rows.forEach(r => { numeric.forEach(k => { total[k] += Number(r[k] || 0); }); if (r.session !== null && r.session !== undefined) sessions.add(r.session); });
-    total.sessions = sessions.size;
+    total.sessions = sessions.size + Number(total.bucket_sessions || 0);
     total.token_cache_hit_rate = ratio(total.cached_input_tokens,total.input_tokens);
     total.request_cache_hit_rate = ratio(total.cache_hit_calls,total.calls);
     total.reasoning_ratio = ratio(total.reasoning_output_tokens,total.output_tokens);
@@ -136,18 +136,20 @@
     return `data-tip="${id}"`;
   }
   function selectRecords(start=state.start,end=state.end,ignoreTool=false) {
-    return records.filter(r => r.day >= start && r.day <= end && (ignoreTool || !state.tool || (r.agent_tool||'codex') === state.tool) && (!state.project || projectPath(r) === state.project) && (!state.model || r.model === state.model));
+    return records.filter(r => r.day >= start && r.day <= end && (!state.device || (r.device || '本机') === state.device) && (ignoreTool || !state.tool || (r.agent_tool||'codex') === state.tool) && (!state.project || projectPath(r) === state.project) && (!state.model || r.model === state.model));
   }
   function options(select, list, empty) {
     select.innerHTML = (empty ? `<option value="">${empty}</option>` : '') + list.map(([key,label]) => `<option value="${esc(key)}">${esc(label)}</option>`).join('');
   }
+  const initialDevices = [...new Set([...(report.devices?.devices || []).map(d => d.device_name || d.device_id), ...records.map(r => r.device || '本机')])].filter(Boolean).sort();
+  if ($('device')) options($('device'), initialDevices.map(d => [d, d]), ui('全部设备'));
   const initialTools = [...new Set([...records.map(r => r.agent_tool || 'codex'), ...(report.agent_graph?.nodes || []).map(n => n.agent_tool || 'codex')])].sort();
   if ($('agent-tool')) options($('agent-tool'), initialTools.map(t => [t, toolInfo(t).label]), ui('全部工具'));
   options($('project'), [...new Map([...records.map(r => [projectPath(r),r.project]),...(report.agent_graph?.projects || []).map(p=>[p.name,p.name])]).entries()].sort((a,b) => a[1].localeCompare(b[1])), ui('全部项目'));
   options($('model'), [...new Set([...records.map(r => r.model),...(report.agent_graph?.nodes || []).map(n=>n.model)])].sort().map(x => [x,x]), ui('全部模型'));
   options($('dimension'), Object.entries(dimensions)); options($('metric'), Object.entries(metrics));
 
-  const hashKeys = ['page','start','end','tool','project','model','trend','projectSort','search','dimension','metric','sort','view','preset'];
+  const hashKeys = ['page','start','end','device','tool','project','model','trend','projectSort','search','dimension','metric','sort','view','preset'];
   function saveState() {
     const params = new URLSearchParams(); hashKeys.forEach(k => { if(state[k]) params.set(k,state[k]); });
     if (state.detail) {params.set('detail','1'); params.set('returnProject',state.returnProject);}
@@ -163,6 +165,7 @@
       state.start = params.get('start'); state.end = params.get('end');
     }
     ['project','model'].forEach(k => { if ([...$(k).options].some(o => o.value === params.get(k))) state[k] = params.get(k); });
+    if ($('device') && [...$('device').options].some(o => o.value === params.get('device'))) state.device = params.get('device');
     if ($('agent-tool') && [...$('agent-tool').options].some(o => o.value === params.get('tool'))) state.tool = params.get('tool');
     if (['estimated_cost_usd','total_tokens','calls'].includes(params.get('trend'))) state.trend = params.get('trend');
     if (['estimated_cost_usd','total_tokens','calls'].includes(params.get('projectSort'))) state.projectSort = params.get('projectSort');
@@ -182,24 +185,26 @@
   function syncControls() {
     renderWorkspaceMode();
     document.body.dataset.workspacePage = state.page;
+    if($('device')) $('device').options[0].textContent=ui('全部设备');
     if($('agent-tool')) $('agent-tool').options[0].textContent=ui('全部工具');
     $('project').options[0].textContent=ui('全部项目');$('model').options[0].textContent=ui('全部模型');
     for(const [id,labels]of [['dimension',dimensions],['metric',metrics]])for(const option of $(id).options)option.textContent=labels[option.value];
     ['project','model','scope'].forEach(k => {$(k).value = state[k];});
+    if($('device')) $('device').value = state.device;
     if($('agent-tool')) $('agent-tool').value = state.tool;
     if(!dateEditing){$('start').value = state.start; $('end').value = state.end;}
     if(dateEditing)$('scope').value='custom';
     $('date-error').textContent=ui(dateError);
     $('custom-dates').hidden = !dateEditing;
     $('edit-date-range').setAttribute('aria-expanded',String(dateEditing));
-    const filterCount=Number(Boolean(state.tool))+Number(Boolean(state.project))+Number(Boolean(state.model));
+    const filterCount=Number(Boolean(state.device))+Number(Boolean(state.tool))+Number(Boolean(state.project))+Number(Boolean(state.model));
     $('filter-count').textContent=String(filterCount);$('filter-count').hidden=!filterCount;
     $('filter-summary').hidden=!filterCount;
     $('overallRange').textContent = `${state.start} — ${state.end}`;
     $('compact-range').textContent=state.start===state.end?state.start:state.start+' — '+(state.start.slice(0,4)===state.end.slice(0,4)?state.end.slice(5):state.end);
     $('edit-date-range').title=$('overallRange').textContent;
     $('edit-date-range').setAttribute('aria-label',ui('编辑日期范围')+' · '+$('overallRange').textContent);
-    $('filter-summary').textContent = [state.tool ? toolInfo(state.tool).label : '', state.project, state.model].filter(Boolean).join(' · ');
+    $('filter-summary').textContent = [state.device, state.tool ? toolInfo(state.tool).label : '', state.project, state.model].filter(Boolean).join(' · ');
     $('filter-summary').title=$('filter-summary').textContent;
     const coverageLabel=currentTotal.total_tokens?ui`已计价 Token ${coverageText(currentTotal)}${currentTotal.unknown_price_calls ? ui(' · 查看缺失') : ''}`:ui('暂无用量 · 查看口径');
     $('coverage-status').title=coverageLabel;$('coverage-status').setAttribute('aria-label',coverageLabel);
@@ -265,7 +270,227 @@
     $('trend-subtitle').textContent=`${state.start} — ${state.end} · ${c.reason || c.label}`;
     $('trend-caption').textContent=state.trend==='estimated_cost_usd' && t.unknown_price_calls ? ui('金额仅含已计价部分；琥珀色标记表示当天存在未计价用量。点击日期查看明细。') : ui('悬浮或聚焦日期查看用量，点击查看当天明细。');
     drawTrend($('chartStatic'),current,state.trend);
-    renderHomeTools(); renderInsights(); renderHomeProjects(); renderHomeModels();
+    renderHomeQuotas(); renderHomeTools(); renderInsights(); renderHomeProjects(); renderHomeModels();
+  }
+  function formatLocalDateTime(iso) {
+    if (!iso) return '—';
+    try {
+      const d = new Date(iso);
+      if (!Number.isFinite(d.getTime())) return iso.slice(0, 16).replace('T', ' ');
+      const parts = new Intl.DateTimeFormat('en', {
+        timeZone: report.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+        month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+      }).formatToParts(d);
+      const get = t => parts.find(x => x.type === t)?.value || '00';
+      return `${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`;
+    } catch (_) {
+      return iso.slice(5, 16).replace('T', ' ');
+    }
+  }
+  function formatCountdown(resetsAtEpoch, resetElapsed, unstarted=false) {
+    if (unstarted) return ui('未使用 · 首次调用开始计时');
+    if (!resetsAtEpoch) return ui('滚动窗口');
+    const diffSec = Math.floor(resetsAtEpoch - Date.now() / 1000);
+    if (resetElapsed || diffSec <= 0) return ui('已重置 · 待新调用刷新');
+    const days = Math.floor(diffSec / 86400);
+    const hours = Math.floor((diffSec % 86400) / 3600);
+    const mins = Math.max(1, Math.floor((diffSec % 3600) / 60));
+    if (days > 0) return ui`${days}天 ${hours}小时后重置`;
+    if (hours > 0) return ui`${hours}小时 ${mins}分后重置`;
+    return ui`${mins}分钟后重置`;
+  }
+  function barLevelClass(usedPct) {
+    if (usedPct >= 95) return 'level-crit';
+    if (usedPct >= 75) return 'level-warn';
+    if (usedPct >= 45) return 'level-mid';
+    return 'level-ok';
+  }
+  function confidenceText(conf, samples) {
+    if (conf === 'high') return ui`高置信 · 基于 ${integer(samples)} 个周期实测校准`;
+    if (conf === 'medium') return ui`中置信 · 基于 ${integer(samples || 1)} 个周期实测校准`;
+    if (conf === 'configured') return ui('基于配置预算估算');
+    return ui('样本积累中 · 暂估');
+  }
+  function renderHomeQuotas() {
+    const panel = $('overview-quota-panel'), container = $('home-quotas');
+    if (!panel || !container) return;
+    const items = (report.subscriptions?.items || []).filter(item => item.bottleneck);
+    panel.hidden = !items.length;
+    if (!items.length) return;
+    container.innerHTML = items.slice(0, 4).map(item => {
+      const b = item.bottleneck;
+      const usedPct = Math.max(0, Math.min(100, 100 - Number(b.remaining_percent || 0)));
+      const remTok = b.estimated_remaining_tokens != null ? compact(b.estimated_remaining_tokens) + ' Token' : ui('待校准');
+      const resetText = formatCountdown(b.resets_at ? Date.parse(b.resets_at) / 1000 : 0, b.reset_elapsed, b.unstarted);
+      return `<button type="button" class="quota-mini-card" data-page="subscriptions" style="--sub-color:${esc(item.color || '#4f46e5')}">` +
+        `<div class="quota-mini-head"><span class="quota-mini-title"><i></i>${esc(item.name)}</span><span class="quota-mini-pct">${Number(b.remaining_percent || 0).toFixed(0)}%</span></div>` +
+        `<div class="quota-mini-bar"><i class="${barLevelClass(usedPct)}" style="width:${usedPct.toFixed(1)}%"></i></div>` +
+        `<div class="quota-mini-foot"><span>${esc(ui(b.label))} · ${esc(resetText)}</span><b>${ui('约剩')} ${esc(remTok)}</b></div>` +
+      `</button>`;
+    }).join('');
+  }
+  let cloudSyncToken = '', cloudSyncPending = false, cloudSyncRevision = 0, cloudSyncTimer = null, cloudSyncMsg = '', cloudSyncIsError = false;
+  const isLiveServer = ['http:','https:'].includes(location.protocol) && ['127.0.0.1','localhost'].includes(location.hostname);
+  async function pollCloudSync() {
+    if (!isLiveServer) return;
+    try {
+      const res = await fetch('/api/cloud-sync', {cache:'no-store', signal:AbortSignal.timeout(10000)});
+      if (!res.ok) return;
+      const job = await res.json();
+      cloudSyncToken = job.edit_token || '';
+      const btn = $('trigger-cloud-sync');
+      if (btn) {
+        btn.hidden = !job.available;
+        btn.disabled = cloudSyncPending || !job.available;
+        btn.textContent = ui(cloudSyncPending ? '正在同步云端…' : '立即云同步');
+      }
+      if (cloudSyncPending && job.revision === cloudSyncRevision && job.status === 'succeeded') {
+        location.reload();
+        return;
+      }
+      if (cloudSyncPending && job.revision === cloudSyncRevision && job.status === 'failed') {
+        cloudSyncPending = false;
+        cloudSyncIsError = true;
+        cloudSyncMsg = ui('云端同步失败：') + (job.error || '');
+        updateCloudSyncBanner();
+      }
+      if (job.status === 'running') {
+        cloudSyncPending = true;
+        cloudSyncRevision = job.revision;
+        cloudSyncIsError = false;
+        cloudSyncMsg = ui('正在与云端 S3/R2/OSS 同步多设备数据…');
+        updateCloudSyncBanner();
+        cloudSyncTimer = setTimeout(pollCloudSync, 1500);
+      }
+    } catch (_) {}
+  }
+  function updateCloudSyncBanner() {
+    const box = $('cloud-sync-feedback');
+    if (!box) return;
+    const text = cloudSyncMsg || report.sync_warning || '';
+    box.hidden = !text;
+    box.classList.toggle('error', cloudSyncIsError || Boolean(report.sync_warning && !cloudSyncMsg));
+    box.textContent = text;
+    const btn = $('trigger-cloud-sync');
+    if (btn && !btn.hidden) {
+      btn.disabled = cloudSyncPending;
+      btn.textContent = ui(cloudSyncPending ? '正在同步云端…' : '立即云同步');
+    }
+  }
+  function renderSubscriptions() {
+    const subs = report.subscriptions || {items:[], monitored_count:0, total_count:0, tightest:null};
+    const devs = report.devices || {devices:[], device_count:1, remote_count:0, cloud_sync:{enabled:false, configured:false, provider_label:'S3 兼容存储'}};
+    const tight = subs.tightest;
+    const tightSummary = tight
+      ? `${tight.name} · ${Number(tight.remaining_percent || 0).toFixed(0)}%`
+      : ui('暂无上限告警');
+    const tightNote = tight
+      ? `${ui(tight.window_label)} · ${formatCountdown(tight.resets_at ? Date.parse(tight.resets_at) / 1000 : 0, false)}`
+      : ui('当前无受限窗口');
+    const syncState = devs.cloud_sync?.configured
+      ? `${ui(devs.cloud_sync.provider_label)} · ${devs.cloud_sync.bucket}`
+      : ui('单机模式（可配置 R2 / OSS）');
+
+    if ($('subscriptions-summary')) {
+      $('subscriptions-summary').innerHTML = summaryMarkup([
+        [ui('监控中的订阅'), `${integer(subs.monitored_count)} / ${integer(subs.total_count)}`, ui('自动读取 Codex 日志 · 支持自定义套餐')],
+        [ui('当前最紧窗口'), tightSummary, tightNote],
+        [ui('已聚合设备'), `${integer(devs.device_count)} ${ui('台')}`, syncState],
+      ]);
+    }
+
+    if ($('subscriptions-grid')) {
+      const items = subs.items || [];
+      if (!items.length) {
+        $('subscriptions-grid').innerHTML = ui('<div class="panel"><div class="empty">尚未检测到订阅或用量数据。运行一次 Codex / Claude Code 后刷新报表即可自动识别。</div></div>');
+      } else {
+        $('subscriptions-grid').innerHTML = items.map(item => {
+          const b = item.bottleneck;
+          const pace = b?.pace || null;
+          const paceHtml = pace
+            ? `<span class="pace-badge ${esc(pace.level)}">${esc(ui(pace.label))}${pace.runway_hours != null && pace.runway_hours > 0 ? ` · ${ui('约')} ${pace.runway_hours.toFixed(1)}h` : ''}</span>`
+            : '';
+          const windowsHtml = (item.windows || []).length
+            ? `<div class="sub-windows">${item.windows.map(w => {
+                const resetCountdown = formatCountdown(w.resets_at_epoch, w.reset_elapsed, w.unstarted);
+                const resetClock = w.resets_at ? formatLocalDateTime(w.resets_at) : '—';
+                const usedPct = Number(w.used_percent || 0);
+                const remPct = Number(w.remaining_percent || 0);
+                const winTok = compact(w.window_usage?.total_tokens || 0);
+                const winCost = money(w.window_usage?.cost_usd || 0);
+                const capText = w.calibrated_capacity_usd ? `${ui('估算满额')} ${money(w.calibrated_capacity_usd)}` : ui('等待样本校准');
+                return `<div class="sub-window">` +
+                  `<div class="sub-window-top"><span class="sub-window-name">${esc(ui(w.label))}</span><span class="sub-window-pct">${ui('剩余')} ${remPct.toFixed(1)}%<small>${ui('已用')} ${usedPct.toFixed(1)}%</small></span></div>` +
+                  `<div class="sub-bar"><i class="${barLevelClass(usedPct)}" style="width:${Math.min(100, Math.max(0, usedPct)).toFixed(1)}%"></i></div>` +
+                  `<div class="sub-window-meta"><span class="sub-reset-time">${esc(resetCountdown)}${w.resets_at ? ` · ${esc(resetClock)}` : ''}</span><span>${ui('本窗已耗')} ${esc(winTok)} (${esc(winCost)}) · ${esc(capText)}</span></div>` +
+                `</div>`;
+              }).join('')}</div>`
+            : '';
+
+          let estimateHtml = '';
+          if (b) {
+            const firstWin = item.windows.find(w => w.label === b.label) || item.windows[0];
+            const remTokText = b.estimated_remaining_tokens != null ? compact(b.estimated_remaining_tokens) + ' Token' : ui('样本积累中');
+            const remUsdText = b.estimated_remaining_usd != null ? `${ui('约等价')} ${money(b.estimated_remaining_usd)}` : '';
+            const confLabel = firstWin ? confidenceText(firstWin.calibration_confidence, firstWin.calibration_samples) : '';
+            const chips = (item.burn?.model_estimates || []).map(m =>
+              `<span class="sub-model-chip">${esc(m.model)} <b>≈ ${esc(compact(m.estimated_tokens))}</b> (${ui('缓存')} ${percent(m.cache_hit_rate)})</span>`
+            ).join('');
+            estimateHtml = `<div class="sub-estimate">` +
+              `<div class="sub-estimate-head"><span>${ui('按当前习惯预估剩余可消耗')}（${esc(ui(b.label))}）</span><span>${esc(confLabel)}</span></div>` +
+              `<div class="sub-estimate-value">${esc(remTokText)}<small>${esc(remUsdText)}${item.burn?.effective_usd_per_1m_tokens ? ` · ${money(item.burn.effective_usd_per_1m_tokens)}/1M` : ''}</small></div>` +
+              (chips ? `<div class="sub-model-chips">${chips}</div>` : '') +
+            `</div>`;
+          } else if (item.observed_windows) {
+            const ow = item.observed_windows;
+            estimateHtml = `<div class="sub-observed-grid">` +
+              `<div class="sub-observed-cell"><span>${ui('近 5 小时消耗')}</span><b>${compact(ow['5h']?.total_tokens || 0)}</b><small>${money(ow['5h']?.cost_usd || 0)}</small></div>` +
+              `<div class="sub-observed-cell"><span>${ui('近 7 天消耗')}</span><b>${compact(ow['7d']?.total_tokens || 0)}</b><small>${money(ow['7d']?.cost_usd || 0)}</small></div>` +
+              `<div class="sub-observed-cell"><span>${ui('近 30 天消耗')}</span><b>${compact(ow['30d']?.total_tokens || 0)}</b><small>${money(ow['30d']?.cost_usd || 0)}</small></div>` +
+            `</div>` +
+            `<p class="muted" style="font-size:11px;margin:0">${ui('本地日志不含该工具的官方剩余百分比。可在 config.json 的 subscriptions 中添加套餐预设（如 claude_max_5x / antigravity_pro）开启剩余额度与 Token 预估。')}</p>`;
+          }
+
+          const creditsHtml = item.credits && (item.credits.has_credits || item.credits.unlimited)
+            ? `<div class="sub-credits-row"><span>${ui('附加 Credits 余额')}</span><b>${item.credits.unlimited ? ui('无限制') : (item.credits.balance != null ? Number(item.credits.balance).toLocaleString('en-US', {maximumFractionDigits:2}) : ui('已启用'))}</b></div>`
+            : '';
+
+          const footRight = item.captured_at
+            ? `${ui('更新于')} ${formatLocalDateTime(item.captured_at)} · ${esc(item.captured_device_name || '')}`
+            : '';
+
+          return `<article class="panel sub-card" style="--sub-color:${esc(item.color || '#4f46e5')}">` +
+            `<div class="sub-card-head"><div class="sub-card-ident"><i class="sub-dot"></i><div><h2>${esc(item.name)}</h2><div class="sub-card-badges"><span class="sub-plan-tag">${esc(ui(item.plan))}</span><span class="sub-source-tag">${esc(ui(item.source_label))}</span></div></div></div>${paceHtml}</div>` +
+            windowsHtml + estimateHtml + creditsHtml +
+            `<div class="sub-card-foot"><span>${ui('近 24h')}: ${compact(item.burn?.last_24h_tokens || 0)} Token (${money(item.burn?.last_24h_cost_usd || 0)}) · ${ui('近 7 天缓存')} ${percent(item.burn?.cache_hit_rate || 0)}</span><span>${footRight}</span></div>` +
+          `</article>`;
+        }).join('');
+      }
+    }
+
+    if ($('cloud-sync-badge')) {
+      const cfg = devs.cloud_sync || {};
+      $('cloud-sync-badge').textContent = cfg.configured
+        ? `${ui(cfg.provider_label)} · ${cfg.bucket}`
+        : (cfg.enabled ? ui('配置不完整') : ui('未启用'));
+    }
+    if ($('cloud-sync-subtitle') && devs.cloud_sync?.configured) {
+      $('cloud-sync-subtitle').textContent = `${ui(devs.cloud_sync.provider_label)} (${devs.cloud_sync.endpoint}) · ${ui('前缀')} ${devs.cloud_sync.prefix}/devices/ · ${devs.cloud_sync.addressing_style}`;
+    }
+    if ($('devices-grid')) {
+      const list = devs.devices || [];
+      $('devices-grid').innerHTML = list.map(d => {
+        const label = d.device_name || d.device_id;
+        const active = state.device === label;
+        return `<button type="button" class="device-card ${active ? 'active' : ''}" data-device-filter="${esc(label)}">` +
+          `<div class="device-card-top"><span class="device-card-name">${esc(label)}</span><span class="pill">${d.is_local ? ui('本机') : ui('云端设备')}</span></div>` +
+          `<div class="device-card-main"><b>${compact(d.total_tokens || 0)}</b><span>${percent(d.token_share || 0)}</span></div>` +
+          `<div class="device-card-meta"><span>${integer(d.calls || 0)} ${ui('次续跑')} · ${esc(d.platform || '—')}</span><span>${d.synced_at ? formatLocalDateTime(d.synced_at) : '—'}</span></div>` +
+        `</button>`;
+      }).join('');
+    }
+    updateCloudSyncBanner();
+    if (isLiveServer) pollCloudSync();
   }
   function renderHomeTools() {
     const container = $('home-tools'), panel = $('overview-tools-panel');
@@ -455,7 +680,7 @@
     if(!rows.length){$('explore-chart').innerHTML=ui('<div class="empty">当前范围没有匹配的数据</div>');return;}
     const shown=rows.slice(0,24), max=Math.max(...shown.map(r=>r[state.metric]||0),.0001);
     const totalSum = rateMetrics.has(state.metric) ? 0 : shown.reduce((s, r) => s + Number(r[state.metric] || 0), 0);
-    $('explore-chart').innerHTML=`<p class="chart-notice">${rows.length>24?ui('图表展示前 24 项，全部结果见表格。'):ui('悬浮或聚焦查看 Token、续跑次数与金额。')}${moneyMetrics.has(state.metric)?ui(' 未计价不等于零消耗。'):''}</p><div class="bar-list">${shown.map((r,i)=>{const customCol=barColorFor(state.dimension,r.key,i);const shareText=totalSum>0?`<small class="bar-share">${percent((r[state.metric]||0)/totalSum)}</small>`:'';return `<button class="bar-row" ${state.dimension==='project'?`data-project="${esc(r.key)}"`:state.dimension==='model'?`data-model="${esc(r.key)}"`:state.dimension==='agent_tool'?`data-tool-filter="${esc(r.key)}"`:''} ${tip(r.label,r)}><span class="bar-label-cell">${customCol?`<i class="bar-dot" style="background:${customCol}"></i>`:''}<span>${esc(r.label)}</span></span><span class="track"><i class="fill" style="width:${Math.max(0,(r[state.metric]||0)/max*100)}%;${customCol?`background:${customCol}`:''}"></i></span><span class="bar-value ${moneyMetrics.has(state.metric)&&!r.known_price_calls?'unpriced':''}">${metricText(r,state.metric)}${shareText}</span></button>`;}).join('')}</div>`;
+    $('explore-chart').innerHTML=`<p class="chart-notice">${rows.length>24?ui('图表展示前 24 项，全部结果见表格。'):ui('悬浮或聚焦查看 Token、续跑次数与金额。')}${moneyMetrics.has(state.metric)?ui(' 未计价不等于零消耗。'):''}</p><div class="bar-list">${shown.map((r,i)=>{const customCol=barColorFor(state.dimension,r.key,i);const shareText=totalSum>0?`<small class="bar-share">${percent((r[state.metric]||0)/totalSum)}</small>`:'';return `<button class="bar-row" ${state.dimension==='project'?`data-project="${esc(r.key)}"`:state.dimension==='model'?`data-model="${esc(r.key)}"`:state.dimension==='agent_tool'?`data-tool-filter="${esc(r.key)}"`:state.dimension==='device'?`data-device-filter="${esc(r.key)}"`:''} ${tip(r.label,r)}><span class="bar-label-cell">${customCol?`<i class="bar-dot" style="background:${customCol}"></i>`:''}<span>${esc(r.label)}</span></span><span class="track"><i class="fill" style="width:${Math.max(0,(r[state.metric]||0)/max*100)}%;${customCol?`background:${customCol}`:''}"></i></span><span class="bar-value ${moneyMetrics.has(state.metric)&&!r.known_price_calls?'unpriced':''}">${metricText(r,state.metric)}${shareText}</span></button>`;}).join('')}</div>`;
   }
   function heatGroups() {
     const grouped=new Map();current.forEach(r=>{const key=weekday(r.day)+'-'+(r.hour??ui('未知'));if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);});
@@ -507,17 +732,18 @@
     syncControls();
     // Render only the visible page; metadata aggregates remain shared across all pages.
     if(state.page==='overview')renderOverview();
+    else if(state.page==='subscriptions')renderSubscriptions();
     else if(state.page==='projects')renderProjects();
     else if(state.page==='models')renderModels();
     else if(state.page==='explore')renderExplore();
     else if(state.page==='methods')renderMethods();
     saveState();
-    window.dispatchEvent(new CustomEvent('codex:workspace-view',{detail:{page:state.page,start:state.start,end:state.end,tool:state.tool,project:state.project,model:state.model,records:current}}));
+    window.dispatchEvent(new CustomEvent('codex:workspace-view',{detail:{page:state.page,start:state.start,end:state.end,device:state.device,tool:state.tool,project:state.project,model:state.model,records:current}}));
   }
   function navigate(page) {if(!pageNames[page])return;closeDateEditor(false);$('global-filter-menu').open=false;state.page=page;render();window.scrollTo({top:0});}
   function drillProject(key) {if(!state.detail)state.returnProject=state.project;state.project=key;state.detail=true;state.page='projects';render();window.scrollTo({top:0});}
   function applyPreset(name) {
-    const presets={project:['project','estimated_cost_usd','desc'],tools:['agent_tool','total_tokens','desc'],cache:['project','token_cache_hit_rate','asc'],trend:['day','total_tokens','natural'],heatmap:['heatmap','total_tokens','natural'],agents:['agent_type','total_tokens','desc'],unknown:['model','unknown_price_tokens','desc']};
+    const presets={project:['project','estimated_cost_usd','desc'],tools:['agent_tool','total_tokens','desc'],devices:['device','total_tokens','desc'],cache:['project','token_cache_hit_rate','asc'],trend:['day','total_tokens','natural'],heatmap:['heatmap','total_tokens','natural'],agents:['agent_type','total_tokens','desc'],unknown:['model','unknown_price_tokens','desc']};
     if(!presets[name])return;
     [state.dimension,state.metric,state.sort]=presets[name];state.preset=name;state.page='explore';state.pageIndex=0;render();
   }
@@ -548,6 +774,7 @@
   document.addEventListener('click',e=>{
     const target=e.target.closest('button,[role="button"]');if(!target)return;
     if(target.dataset.page){navigate(target.dataset.page);return;}
+    if(target.dataset.deviceFilter){state.device=state.device===target.dataset.deviceFilter?'':target.dataset.deviceFilter;state.pageIndex=0;render();return;}
     if(target.dataset.toolFilter){state.tool=state.tool===target.dataset.toolFilter?'':target.dataset.toolFilter;state.pageIndex=0;render();return;}
     if(target.dataset.project){drillProject(target.dataset.project);return;}
     if(target.dataset.model){state.model=target.dataset.model;state.page='models';render();window.scrollTo({top:0});return;}
@@ -574,6 +801,7 @@
   document.addEventListener('pointerdown',e=>{if(e.target.closest('#locale-switch'))return;if(!$('global-filter-menu').contains(e.target))$('global-filter-menu').open=false;if(dateEditing&&!$('custom-dates').contains(e.target)&&!$('edit-date-range').contains(e.target)&&e.target!==$('scope'))closeDateEditor();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(dateEditing||$('global-filter-menu').open)){e.preventDefault();e.stopImmediatePropagation();if(dateEditing)closeDateEditor(true);else{$('global-filter-menu').open=false;$('global-filter-menu').querySelector('summary').focus();}}},true);
   $('scope').addEventListener('change',()=>{const choice=$('scope').value;if(scopes[choice]){closeDateEditor();state.scope=choice;[state.start,state.end]=scopes[choice];state.pageIndex=0;render();}else openDateEditor();});
+  if($('device'))$('device').addEventListener('change',()=>{state.device=$('device').value;state.pageIndex=0;render();});
   if($('agent-tool'))$('agent-tool').addEventListener('change',()=>{state.tool=$('agent-tool').value;state.pageIndex=0;render();});
   ['project','model'].forEach(key=>$(key).addEventListener('change',()=>{state[key]=$(key).value;if(key==='project'){state.detail=false;state.returnProject='';}state.pageIndex=0;render();}));
   $('global-filters').addEventListener('submit',e=>{
@@ -582,7 +810,31 @@
     if(dayCount(start,end)>36600){dateError='请选择 100 年以内的日期范围';$('date-error').textContent=ui(dateError);return;}
     dateError='';dateEditing=false;state.start=start;state.end=end;state.scope='custom';state.pageIndex=0;render();$('edit-date-range').focus();
   });
-  $('reset-filters').addEventListener('click',()=>{closeDateEditor();$('global-filter-menu').open=false;state.start=report.start;state.end=report.end;state.scope=Object.keys(scopes).find(k=>scopes[k][0]===state.start&&scopes[k][1]===state.end)||'custom';state.tool='';state.project='';state.model='';state.detail=false;state.returnProject='';state.search='';state.pageIndex=0;dateError='';render();$('global-filter-menu').querySelector('summary').focus();});
+  $('reset-filters').addEventListener('click',()=>{closeDateEditor();$('global-filter-menu').open=false;state.start=report.start;state.end=report.end;state.scope=Object.keys(scopes).find(k=>scopes[k][0]===state.start&&scopes[k][1]===state.end)||'custom';state.device='';state.tool='';state.project='';state.model='';state.detail=false;state.returnProject='';state.search='';state.pageIndex=0;dateError='';render();$('global-filter-menu').querySelector('summary').focus();});
+  if ($('trigger-cloud-sync')) {
+    $('trigger-cloud-sync').addEventListener('click', async () => {
+      if (cloudSyncPending) return;
+      cloudSyncPending = true; cloudSyncIsError = false; cloudSyncMsg = ui('正在与云端 S3/R2/OSS 同步多设备数据…');
+      updateCloudSyncBanner();
+      try {
+        const res = await fetch('/api/cloud-sync', {method:'POST', headers:{'Content-Type':'application/json','X-Workspace-Token':cloudSyncToken}, body:'{}', signal:AbortSignal.timeout(15000)});
+        const job = await res.json();
+        if (!res.ok) throw Error(job.error || ui('云端同步失败'));
+        cloudSyncRevision = job.revision;
+        clearTimeout(cloudSyncTimer);
+        pollCloudSync();
+      } catch (e) {
+        cloudSyncPending = false; cloudSyncIsError = true; cloudSyncMsg = ui('云端同步失败：') + e.message;
+        updateCloudSyncBanner();
+      }
+    });
+  }
+  setInterval(() => {
+    if (!document.hidden && (state.page === 'subscriptions' || state.page === 'overview')) {
+      if (state.page === 'subscriptions') renderSubscriptions();
+      else renderHomeQuotas();
+    }
+  }, 30000);
   $('project-search').addEventListener('input',()=>{state.search=$('project-search').value;renderProjects();saveState();});
   $('project-sort').addEventListener('change',()=>{state.projectSort=$('project-sort').value;render();});
   ['dimension','metric'].forEach(key=>$(key).addEventListener('change',()=>{state[key]=$(key).value;state.preset='';state.pageIndex=0;render();}));
