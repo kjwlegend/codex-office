@@ -320,12 +320,16 @@
     container.innerHTML = items.slice(0, 4).map(item => {
       const b = item.bottleneck;
       const usedPct = Math.max(0, Math.min(100, 100 - Number(b.remaining_percent || 0)));
-      const remTok = b.estimated_remaining_tokens != null ? compact(b.estimated_remaining_tokens) + ' Token' : ui('待校准');
+      const remPct = Number(b.remaining_percent || 0);
+      const remTok = b.estimated_remaining_tokens != null ? compact(b.estimated_remaining_tokens) : ui('待校准');
       const resetText = formatCountdown(b.resets_at ? Date.parse(b.resets_at) / 1000 : 0, b.reset_elapsed, b.unstarted);
-      return `<button type="button" class="quota-mini-card" data-page="subscriptions" style="--sub-color:${esc(item.color || '#4f46e5')}">` +
-        `<div class="quota-mini-head"><span class="quota-mini-title"><i></i>${esc(item.name)}</span><span class="quota-mini-pct">${Number(b.remaining_percent || 0).toFixed(0)}%</span></div>` +
-        `<div class="quota-mini-bar"><i class="${barLevelClass(usedPct)}" style="width:${usedPct.toFixed(1)}%"></i></div>` +
-        `<div class="quota-mini-foot"><span>${esc(ui(b.label))} · ${esc(resetText)}</span><b>${ui('约剩')} ${esc(remTok)}</b></div>` +
+      return `<button type="button" class="quota-mini-row" data-page="subscriptions" style="--sub-color:${esc(item.color || '#4f46e5')}">` +
+        `<div class="quota-mini-left">` +
+          `<div class="quota-mini-title"><i></i><span>${esc(item.name)}</span></div>` +
+          `<div class="quota-mini-sub">${esc(ui(b.label))} · ${esc(resetText)}</div>` +
+        `</div>` +
+        `<div class="quota-mini-center"><div class="quota-mini-bar"><i class="${barLevelClass(usedPct)}" style="width:${usedPct.toFixed(1)}%"></i></div></div>` +
+        `<div class="quota-mini-right"><b class="quota-mini-pct ${remPct <= 10 ? 'crit' : remPct <= 25 ? 'warn' : ''}">${remPct.toFixed(0)}%</b><small>${ui('约剩')} ${esc(remTok)}</small></div>` +
       `</button>`;
     }).join('');
   }
@@ -410,59 +414,65 @@
           const paceHtml = pace
             ? `<span class="pace-badge ${esc(pace.level)}">${esc(ui(pace.label))}${pace.runway_hours != null && pace.runway_hours > 0 ? ` · ${ui('约')} ${pace.runway_hours.toFixed(1)}h` : ''}</span>`
             : '';
-          const windowsHtml = (item.windows || []).length
-            ? `<div class="sub-windows">${item.windows.map(w => {
+          const winList = item.windows || [];
+          const windowsHtml = winList.length
+            ? `<div class="sub-windows ${winList.length >= 2 ? 'dual' : ''}">${winList.map(w => {
                 const resetCountdown = formatCountdown(w.resets_at_epoch, w.reset_elapsed, w.unstarted);
-                const resetClock = w.resets_at ? formatLocalDateTime(w.resets_at) : '—';
+                const resetClock = w.resets_at ? formatLocalDateTime(w.resets_at) : '';
                 const usedPct = Number(w.used_percent || 0);
                 const remPct = Number(w.remaining_percent || 0);
                 const winTok = compact(w.window_usage?.total_tokens || 0);
-                const winCost = money(w.window_usage?.cost_usd || 0);
-                const capText = w.calibrated_capacity_usd ? `${ui('估算满额')} ${money(w.calibrated_capacity_usd)}` : ui('等待样本校准');
-                return `<div class="sub-window">` +
-                  `<div class="sub-window-top"><span class="sub-window-name">${esc(ui(w.label))}</span><span class="sub-window-pct">${ui('剩余')} ${remPct.toFixed(1)}%<small>${ui('已用')} ${usedPct.toFixed(1)}%</small></span></div>` +
+                const capText = w.calibrated_capacity_usd ? `${money(w.calibrated_capacity_usd)}` : ui('待校准');
+                return `<div class="sub-window" title="${esc(`${ui(w.label)} · ${ui('已用')} ${usedPct.toFixed(1)}% · ${ui('本窗已耗')} ${winTok} (${money(w.window_usage?.cost_usd || 0)}) · ${ui('估算满额')} ${capText}`)}">` +
+                  `<div class="sub-window-top"><span class="sub-window-name">${esc(ui(w.label))}</span><span class="sub-window-pct ${remPct <= 10 ? 'crit' : remPct <= 25 ? 'warn' : ''}">${remPct.toFixed(1)}%</span></div>` +
                   `<div class="sub-bar"><i class="${barLevelClass(usedPct)}" style="width:${Math.min(100, Math.max(0, usedPct)).toFixed(1)}%"></i></div>` +
-                  `<div class="sub-window-meta"><span class="sub-reset-time">${esc(resetCountdown)}${w.resets_at ? ` · ${esc(resetClock)}` : ''}</span><span>${ui('本窗已耗')} ${esc(winTok)} (${esc(winCost)}) · ${esc(capText)}</span></div>` +
+                  `<div class="sub-window-meta"><span class="sub-reset-time">${esc(resetCountdown)}${resetClock ? ` · ${esc(resetClock.slice(6))}` : ''}</span><span>${esc(winTok)} / ${esc(capText)}</span></div>` +
                 `</div>`;
               }).join('')}</div>`
             : '';
 
           let estimateHtml = '';
+          const creditsPill = item.credits && (item.credits.has_credits || item.credits.unlimited)
+            ? `<span class="sub-credits-pill" title="${esc(ui('附加 Credits 余额'))}">Credits <b>${item.credits.unlimited ? ui('无限制') : (item.credits.balance != null ? Number(item.credits.balance).toLocaleString('en-US', {maximumFractionDigits:0}) : ui('已启用'))}</b></span>`
+            : '';
           if (b) {
-            const firstWin = item.windows.find(w => w.label === b.label) || item.windows[0];
-            const remTokText = b.estimated_remaining_tokens != null ? compact(b.estimated_remaining_tokens) + ' Token' : ui('样本积累中');
-            const remUsdText = b.estimated_remaining_usd != null ? `${ui('约等价')} ${money(b.estimated_remaining_usd)}` : '';
+            const firstWin = winList.find(w => w.label === b.label) || winList[0];
+            const remTokText = b.estimated_remaining_tokens != null ? compact(b.estimated_remaining_tokens) : ui('待校准');
+            const remUsdText = b.estimated_remaining_usd != null ? `≈ ${money(b.estimated_remaining_usd)}` : '';
             const confLabel = firstWin ? confidenceText(firstWin.calibration_confidence, firstWin.calibration_samples) : '';
-            const chips = (item.burn?.model_estimates || []).map(m =>
-              `<span class="sub-model-chip">${esc(m.model)} <b>≈ ${esc(compact(m.estimated_tokens))}</b> (${ui('缓存')} ${percent(m.cache_hit_rate)})</span>`
+            const shortConf = firstWin?.calibration_confidence === 'high'
+              ? ui`${integer(firstWin.calibration_samples)}周期校准`
+              : firstWin?.calibration_confidence === 'medium'
+              ? ui`实测估算`
+              : firstWin?.calibration_confidence === 'configured'
+              ? ui('配置基准')
+              : ui('校准中');
+            const chips = (item.burn?.model_estimates || []).slice(0, 2).map(m =>
+              `<span class="sub-model-chip" title="${esc(`${m.model} · ${ui('缓存命中率')} ${percent(m.cache_hit_rate)} · ${money(m.usd_per_1m_tokens)}/1M`)}">${esc(m.model)} <b>≈${esc(compact(m.estimated_tokens))}</b></span>`
             ).join('');
-            estimateHtml = `<div class="sub-estimate">` +
-              `<div class="sub-estimate-head"><span>${ui('按当前习惯预估剩余可消耗')}（${esc(ui(b.label))}）</span><span>${esc(confLabel)}</span></div>` +
-              `<div class="sub-estimate-value">${esc(remTokText)}<small>${esc(remUsdText)}${item.burn?.effective_usd_per_1m_tokens ? ` · ${money(item.burn.effective_usd_per_1m_tokens)}/1M` : ''}</small></div>` +
+            estimateHtml = `<div class="sub-estimate" title="${esc(`${ui('按当前习惯预估剩余可消耗')}（${ui(b.label)}） · ${confLabel}${item.burn?.effective_usd_per_1m_tokens ? ` · ${money(item.burn.effective_usd_per_1m_tokens)}/1M` : ''}`)}">` +
+              `<div class="sub-estimate-row">` +
+                `<div class="sub-estimate-main"><span class="sub-estimate-tag">${ui('预估剩余')}</span><b class="sub-estimate-value">${esc(remTokText)}</b><small>${esc(remUsdText)}</small></div>` +
+                `<div class="sub-estimate-right">${creditsPill}<span class="sub-conf-pill">${esc(shortConf)}</span></div>` +
+              `</div>` +
               (chips ? `<div class="sub-model-chips">${chips}</div>` : '') +
             `</div>`;
           } else if (item.observed_windows) {
             const ow = item.observed_windows;
             estimateHtml = `<div class="sub-observed-grid">` +
-              `<div class="sub-observed-cell"><span>${ui('近 5 小时消耗')}</span><b>${compact(ow['5h']?.total_tokens || 0)}</b><small>${money(ow['5h']?.cost_usd || 0)}</small></div>` +
-              `<div class="sub-observed-cell"><span>${ui('近 7 天消耗')}</span><b>${compact(ow['7d']?.total_tokens || 0)}</b><small>${money(ow['7d']?.cost_usd || 0)}</small></div>` +
-              `<div class="sub-observed-cell"><span>${ui('近 30 天消耗')}</span><b>${compact(ow['30d']?.total_tokens || 0)}</b><small>${money(ow['30d']?.cost_usd || 0)}</small></div>` +
+              `<div class="sub-observed-cell"><span>5h</span><b>${compact(ow['5h']?.total_tokens || 0)}</b><small>${money(ow['5h']?.cost_usd || 0)}</small></div>` +
+              `<div class="sub-observed-cell"><span>7d</span><b>${compact(ow['7d']?.total_tokens || 0)}</b><small>${money(ow['7d']?.cost_usd || 0)}</small></div>` +
+              `<div class="sub-observed-cell"><span>30d</span><b>${compact(ow['30d']?.total_tokens || 0)}</b><small>${money(ow['30d']?.cost_usd || 0)}</small></div>` +
             `</div>` +
-            `<p class="muted" style="font-size:11px;margin:0">${ui('本地日志不含该工具的官方剩余百分比。可在 config.json 的 subscriptions 中添加套餐预设（如 claude_max_5x / antigravity_pro）开启剩余额度与 Token 预估。')}</p>`;
+            `<p class="muted sub-observed-hint">${ui('可在 config.json 的 subscriptions 中添加套餐预设开启余量预估。')}</p>`;
           }
 
-          const creditsHtml = item.credits && (item.credits.has_credits || item.credits.unlimited)
-            ? `<div class="sub-credits-row"><span>${ui('附加 Credits 余额')}</span><b>${item.credits.unlimited ? ui('无限制') : (item.credits.balance != null ? Number(item.credits.balance).toLocaleString('en-US', {maximumFractionDigits:2}) : ui('已启用'))}</b></div>`
-            : '';
-
-          const footRight = item.captured_at
-            ? `${ui('更新于')} ${formatLocalDateTime(item.captured_at)} · ${esc(item.captured_device_name || '')}`
-            : '';
+          const footRight = item.captured_at ? formatLocalDateTime(item.captured_at) : '';
 
           return `<article class="panel sub-card" style="--sub-color:${esc(item.color || '#4f46e5')}">` +
-            `<div class="sub-card-head"><div class="sub-card-ident"><i class="sub-dot"></i><div><h2>${esc(item.name)}</h2><div class="sub-card-badges"><span class="sub-plan-tag">${esc(ui(item.plan))}</span><span class="sub-source-tag">${esc(ui(item.source_label))}</span></div></div></div>${paceHtml}</div>` +
-            windowsHtml + estimateHtml + creditsHtml +
-            `<div class="sub-card-foot"><span>${ui('近 24h')}: ${compact(item.burn?.last_24h_tokens || 0)} Token (${money(item.burn?.last_24h_cost_usd || 0)}) · ${ui('近 7 天缓存')} ${percent(item.burn?.cache_hit_rate || 0)}</span><span>${footRight}</span></div>` +
+            `<div class="sub-card-head"><div class="sub-card-ident"><i class="sub-dot"></i><div class="sub-card-title-wrap"><h2>${esc(item.name)}</h2><div class="sub-card-badges"><span class="sub-plan-tag">${esc(ui(item.plan))}</span><span class="sub-source-tag">${esc(ui(item.source_label))}</span></div></div></div>${paceHtml}</div>` +
+            windowsHtml + estimateHtml +
+            `<div class="sub-card-foot"><span>24h ${compact(item.burn?.last_24h_tokens || 0)} (${money(item.burn?.last_24h_cost_usd || 0)}) · ${ui('缓存')} ${percent(item.burn?.cache_hit_rate || 0)}</span><span>${esc(footRight)}</span></div>` +
           `</article>`;
         }).join('');
       }

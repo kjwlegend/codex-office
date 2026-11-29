@@ -36,14 +36,16 @@
           <article class="kpi-card"><div class="kpi-label"><span class="kpi-caption"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h4l3-7 4 12 3-7h3"/></svg>模型续跑</span><span class="kpi-help" title="累计用量正向变化次数，包含工具调用后的继续执行，不等于用户任务数或标准 API 请求数"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-9v.1"/></svg></span></div><div class="kpi-value" id="overallCalls">@@CALLS@@</div><div class="kpi-note" id="calls-note">模型继续执行的次数</div><div class="kpi-change" id="calls-change"></div></article>
           <article class="kpi-card kpi-cache-card"><div class="kpi-label"><span class="kpi-caption"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M4 8a8 8 0 0 1 13.8-3L20 8M4 16l2.2 3A8 8 0 0 0 20 16"/></svg>缓存命中率</span></div><div class="kpi-value-row"><div class="kpi-value" id="overallCacheHitRate">@@CACHE@@</div><div class="kpi-ring" id="cache-ring" aria-hidden="true"></div></div><div class="kpi-note" id="cache-note">命中 Token / 输入 Token</div><div class="kpi-change" id="cache-change"></div></article>
         </div>
-        <section class="panel quota-strip-panel" id="overview-quota-panel" hidden>
-          <div class="panel-header"><div><h2>订阅额度速览</h2><p>剩余额度、下次重置倒计时与基于历史速率的剩余可消耗 Token 预估</p></div><button class="text-button" data-page="subscriptions">订阅与多设备 ↗</button></div>
-          <div id="home-quotas" class="quota-strip-grid"></div>
-        </section>
-        <section class="panel tools-strip-panel" id="overview-tools-panel">
-          <div class="panel-header"><div><h2>多 Agent 工具分布</h2><p>Codex、Claude Code、Gemini CLI、Antigravity 等本地工具统一聚合 · 点击切换筛选</p></div><button class="text-button" data-preset="tools">工具对比 ↗</button></div>
-          <div id="home-tools" class="tools-grid"></div>
-        </section>
+        <div class="overview-command-grid" id="overview-command-grid">
+          <section class="panel quota-strip-panel" id="overview-quota-panel" hidden>
+            <div class="panel-header"><div><h2>订阅额度速览</h2></div><button class="text-button" data-page="subscriptions">订阅与多设备 ↗</button></div>
+            <div id="home-quotas" class="quota-strip-list"></div>
+          </section>
+          <section class="panel tools-strip-panel" id="overview-tools-panel">
+            <div class="panel-header"><div><h2>多 Agent 工具分布</h2></div><button class="text-button" data-preset="tools">工具对比 ↗</button></div>
+            <div id="home-tools" class="tools-grid"></div>
+          </section>
+        </div>
         <div class="overview-main-grid">
           <section class="panel trend-panel" id="overview-trend"><div class="panel-header"><div><h2>用量趋势</h2><p id="trend-subtitle">每天的用量变化</p></div><div class="segmented" aria-label="趋势指标"><button class="active" data-trend="estimated_cost_usd" aria-pressed="true">金额</button><button data-trend="total_tokens" aria-pressed="false">Token</button><button data-trend="calls" aria-pressed="false">续跑</button></div></div><div class="trend-meta"><span id="trend-total"></span><span class="legend"><i></i><span id="trend-legend">已计价金额</span></span></div><div id="chartStatic" class="chart-area">@@CHART@@</div><p class="chart-caption" id="trend-caption">悬浮或聚焦日期查看用量，点击查看当天明细。</p></section>
           <section class="panel insights-panel"><div class="panel-header"><h2>值得关注</h2><span class="pill">当前范围</span></div><div id="insights" class="insights"><p class="muted">启用 JavaScript 查看当前范围的分析。</p></div></section>
@@ -53,7 +55,14 @@
       </section>
 
       <section class="page-panel" id="page-subscriptions" hidden aria-label="订阅与额度">
-        <div id="subscriptions-summary" class="compact-summary"></div>
+        <div class="sub-topbar">
+          <div id="subscriptions-summary" class="compact-summary sub-summary-bar"></div>
+          <div class="sub-topbar-sync">
+            <span class="pill" id="cloud-sync-badge">未启用</span>
+            <button type="button" class="preset" id="trigger-cloud-sync" hidden>立即云同步</button>
+          </div>
+        </div>
+        <div id="cloud-sync-feedback" class="sync-feedback" hidden role="status"></div>
         <div id="subscriptions-grid" class="subscription-grid"></div>
         <section class="panel cloud-sync-panel" id="cloud-sync-panel">
           <div class="panel-header">
@@ -61,12 +70,7 @@
               <h2 id="cloud-sync-title">多设备云端聚合</h2>
               <p id="cloud-sync-subtitle">通过 S3 兼容存储（Cloudflare R2 / 阿里云 OSS）同步各设备小时级统计与额度快照</p>
             </div>
-            <div class="cloud-sync-actions">
-              <span class="pill" id="cloud-sync-badge">未启用</span>
-              <button type="button" class="preset" id="trigger-cloud-sync" hidden>立即云同步</button>
-            </div>
           </div>
-          <div id="cloud-sync-feedback" class="sync-feedback" hidden role="status"></div>
           <div id="devices-grid" class="devices-grid"></div>
           <details class="sync-guide" id="sync-guide">
             <summary>配置 Cloudflare R2 / 阿里云 OSS 与自定义订阅</summary>
