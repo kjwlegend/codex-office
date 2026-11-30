@@ -61,11 +61,14 @@ Refined through three full layout and aesthetic iterations, all six pages (Overv
 
 *All preview screenshots use fictional projects (Coffee Shop / Orbit Notes), invented agents, and synthetic usage data.*
 
-## What's New in v0.4.1
+## What's New in v0.4.3
 
-- **Subscription quota tracking & empirical remaining-token estimation:** added the **Subscriptions & quotas** page and overview quota strip. Auto-discovers Codex `rate_limits` (plan tier, primary/secondary windows, reset countdowns, and credits) and live Antigravity / Gemini multi-pool quotas via the official `agy -p /usage` CLI, calibrates full-window capacity from historical cross-device spend, and estimates remaining tokens across your top models; also supports presets and budgets for Claude Code, Cursor, and pay-as-you-go APIs.
-- **Multi-device cloud aggregation via S3 / Cloudflare R2 / Aliyun OSS:** pure Python standard-library AWS SigV4 sync engine (`python3 codex_usage.py sync` and one-click UI sync) that exchanges compact, privacy-safe hourly rollups (with lossless `pricing_tier` long-context pricing) and quota snapshots—no always-on server or extra dependencies required—plus global **Device** filtering and **Device comparison** in Explore.
-- **Obsidian & Electric Indigo design system & multi-agent telemetry:** continues the crisp studio design across Codex, Claude Code, Gemini CLI, Antigravity (IDE/CLI), Cursor, OpenCode, and 2D Pixel Studio.
+- **3D Office Overhaul (Characters, Scene & Docked Inspector):**
+  - **Resculpted Blender 5.2 Assets:** refreshed human, cow, and horse 9-bone GLB coworkers with stylized studio proportions, expressive catchlight eyes, studio glasses, and chest ID badge lanyards while preserving strict LOD budgets and fast `BoxGeometry` wide-view instancing.
+  - **Multi-Agent 3D Identity & Cyber Night Studio:** tool-colored outfits, desk mats, under-desk strips, and shared dynamic IDE/terminal screens across all 6 tools; Main Agents feature dual angled monitors and high-back chairs, Antigravity coworkers wear a levitating indigo halo; added **Daylight / Cyber Night 3D Studio** switching, team-size adaptive room layouts, architectural ground grid with horizon fog, and damped smooth `OrbitControls` navigation.
+  - **Docked Studio Inspector & Multi-Tool HUD:** redesigned `#agent-detail` into a non-overlapping desktop docked sidebar with avatar hero, peer prev/next navigation, 3D close-up/room actions, live visual swatch customization, pinnable workspace navigator with tool badges, and a 3D quick tool-filter strip.
+- **Antigravity CLI Quota Probe Reliability:** increased `agy -p /usage` and `/credits` subprocess timeouts (`60s` / `30s`) to prevent cold-start timeouts when refreshing weekly subscription quotas.
+- **Built on v0.4.1–v0.4.2:** includes the 3-column Subscriptions & Quotas dashboard, high-density overview layout, S3 / Cloudflare R2 / Aliyun OSS multi-device cloud sync, and unified read-only telemetry across all 6 agent tools.
 
 ## Quick start
 

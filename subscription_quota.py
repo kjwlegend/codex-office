@@ -478,7 +478,7 @@ def collect_antigravity_cli_quotas(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            timeout=25,
+            timeout=60,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -498,7 +498,7 @@ def collect_antigravity_cli_quotas(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            timeout=15,
+            timeout=30,
             check=False,
         )
         if credits_proc.returncode == 0:

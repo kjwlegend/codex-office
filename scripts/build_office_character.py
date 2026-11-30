@@ -261,86 +261,87 @@ def smooth_profile(obj):
     return obj
 
 
-head_pos = (0, 1.57, -.40)
+head_pos = (0, 1.585, -.40)
 gauss = lambda x, y, cx, cy, wx, wy: math.exp(-((x-cx)/wx)**2 - ((y-cy)/wy)**2)
-shape = lambda x, y, f: f * (.014 * (gauss(x,y,-.09,-.045,.047,.035)+gauss(x,y,.09,-.045,.047,.035))
-                              - .014 * (gauss(x,y,-.059,.018,.038,.025)+gauss(x,y,.059,.018,.038,.025)))
-head = loft("SM_Head", [(-.215,.023,.047,.030),(-.195,.069,.076,.027),(-.159,.107,.105,.013),
-             (-.109,.133,.123,0),(-.05,.151,.141,-.007),(.012,.147,.135,-.008),(.061,.146,.143,-.01),
-             (.118,.148,.14,-.014),(.172,.127,.116,-.02),(.211,.075,.069,-.025),(.23,.005,.012,-.026)], skin, head_pos, sculpt=shape)
-nose = loft("SM_Nose", [(-.074,.02,.012,.16),(-.053,.024,.026,.174),(-.027,.017,.024,.159),
-             (.01,.012,.02,.142),(.045,.005,.008,.134)], skin, head_pos, sides=32)
+shape = lambda x, y, f: f * (.018 * (gauss(x,y,-.098,-.042,.054,.040)+gauss(x,y,.098,-.042,.054,.040))
+                              - .013 * (gauss(x,y,-.064,.018,.040,.028)+gauss(x,y,.064,.018,.040,.028))
+                              + .008 * gauss(x,y,0,-.155,.065,.045))
+# Warm, slightly fuller stylized studio proportions: reads crisply from isometric view and desk close-ups.
+head = loft("SM_Head", [(-.222,.028,.050,.032),(-.202,.080,.085,.028),(-.164,.122,.116,.014),
+             (-.110,.150,.137,.001),(-.046,.168,.154,-.006),(.016,.166,.150,-.007),(.068,.165,.156,-.009),
+             (.126,.164,.152,-.014),(.180,.141,.128,-.020),(.220,.084,.078,-.025),(.240,.008,.014,-.026)], skin, head_pos, sculpt=shape)
+nose = loft("SM_Nose", [(-.066,.019,.013,.168),(-.047,.023,.024,.180),(-.022,.016,.022,.167),
+             (.012,.012,.018,.152),(.042,.005,.008,.144)], skin, head_pos, sides=32)
 head_parts = [smooth_profile(head), smooth_profile(nose)]
 for s in (-1,1):
-    head_parts.append(ellipsoid("SM_Ear", (s*.152,1.55,-.408),(.03,.052,.026),skin))
-    head_parts.append(ellipsoid("SM_NoseWing", (s*.021,1.504,-.24),(.016,.011,.016),skin))
-head_parts.append(capsule("SM_Neck", (0,1.30,-.425),(0,1.42,-.408),[(0,.067),(.3,.065),(.9,.06),(1,.055)],skin))
+    head_parts.append(ellipsoid("SM_Ear", (s*.168,1.565,-.408),(.032,.054,.027),skin))
+    head_parts.append(ellipsoid("SM_NoseWing", (s*.019,1.524,-.228),(.014,.010,.014),skin))
+head_parts.append(capsule("SM_Neck", (0,1.295,-.424),(0,1.425,-.406),[(0,.070),(.35,.066),(.85,.061),(1,.056)],skin))
 head = finish(join(head_parts,"SM_Employee_Head_LOD0"),8000,remesh=.005)
 
-shirt_parts = [smooth_profile(loft("SM_Shirt", [(.785,.19,.139),(.83,.208,.15),(.94,.213,.151),
-                (1.07,.235,.16),(1.19,.24,.151),(1.25,.235,.14),(1.29,.146,.102),(1.315,.075,.073)],cloth,(0,0,-.42),exponent=2.5))]
+shirt_parts = [smooth_profile(loft("SM_Shirt", [(.785,.198,.144),(.835,.214,.154),(.945,.220,.155),
+                (1.075,.242,.164),(1.195,.248,.154),(1.255,.242,.144),(1.298,.152,.106),(1.320,.080,.076)],cloth,(0,0,-.42),exponent=2.6))]
 skin_arms = []
 joint_positions = {"rig_root": (0,0,0), "rig_spine": (0,.82,-.42), "rig_head":head_pos}
 parents = {"rig_spine":"rig_root", "rig_head":"rig_spine"}
 for s, label in ((-1,"L"),(1,"R")):
-    shoulder=(s*.246,1.215,-.412)
+    shoulder=(s*.252,1.218,-.412)
     elbow=(s*.288,.967,-.135)
     wrist=(s*.164,1.015,.163)
     joint_positions.update({"rig_arm_"+label:shoulder,"rig_elbow_"+label:elbow,"rig_wrist_"+label:wrist})
     parents.update({"rig_arm_"+label:"rig_spine","rig_elbow_"+label:"rig_arm_"+label,"rig_wrist_"+label:"rig_elbow_"+label})
-    shirt_parts.append(smooth_profile(capsule("SM_Sleeve",(s*.217,1.245,-.412),elbow,[(0,.043),(.15,.089),(.4,.083),(.83,.066),(1,.062)],cloth)))
-    arm_parts=[capsule("SM_Forearm",elbow,wrist,[(0,.054),(.2,.054),(.6,.04),(1,.028)],skin),
-               ellipsoid("SM_Palm",(wrist[0],1.014,.21),(.047,.025,.061),skin)]
+    shirt_parts.append(smooth_profile(capsule("SM_Sleeve",(s*.220,1.248,-.412),elbow,[(0,.048),(.16,.094),(.42,.087),(.82,.070),(1,.064)],cloth)))
+    arm_parts=[capsule("SM_Forearm",elbow,wrist,[(0,.055),(.2,.055),(.6,.041),(1,.029)],skin),
+               ellipsoid("SM_Palm",(wrist[0],1.014,.21),(.048,.026,.061),skin)]
     for i in range(4):
         xx=wrist[0]+(i-1.5)*.021
         arm_parts.append(capsule("SM_Finger",(xx,1.012,.245),(xx,1.0,.305-abs(i-1.5)*.012),[(0,.009),(.45,.01),(.75,.009),(1,.0035)],skin))
     arm_parts.append(capsule("SM_Thumb",(wrist[0]+s*.038,1.012,.20),(wrist[0]+s*.062,1.0,.243),[(0,.012),(.6,.013),(1,.006)],skin))
-    skin_arms.append(finish(join(arm_parts,"SM_Hand_"+label),2500,remesh=.0038))
-shirt=finish(join(shirt_parts,"SM_Employee_Shirt_LOD0"),8000,remesh=.008)
+    skin_arms.append(finish(join(arm_parts,"SM_Hand_"+label),2400,remesh=.0038))
+shirt=finish(join(shirt_parts,"SM_Employee_Shirt_LOD0"),7800,remesh=.008)
 
-pant_parts=[loft("SM_Hips",[(.645,.21,.2),(.70,.23,.209),(.77,.206,.173),(.815,.19,.138)],pants,(0,0,-.42),exponent=2.4)]
+pant_parts=[loft("SM_Hips",[(.645,.214,.204),(.70,.234,.212),(.77,.210,.176),(.815,.195,.142)],pants,(0,0,-.42),exponent=2.45)]
 shoe_parts=[]
 for s in (-1,1):
-    pant_parts.extend([capsule("SM_Thigh",(s*.125,.75,-.38),(s*.19,.65,.045),[(0,.107),(.35,.112),(.72,.093),(1,.083)],pants),
-                       capsule("SM_Calf",(s*.19,.65,.045),(s*.19,.19,.157),[(0,.085),(.22,.085),(.65,.064),(1,.06)],pants)])
-    shoe_parts.append(loft("SM_Shoe",[(.085,.078,.172,.04),(.106,.082,.18,.04),(.125,.075,.164,.04),
-                     (.16,.067,.131,.025),(.20,.05,.079,-.025)],dark,(s*.19,0,.19),exponent=3))
-pants_obj=finish(join(pant_parts,"SM_Employee_Trousers_LOD0"),6500,remesh=.0075)
+    pant_parts.extend([capsule("SM_Thigh",(s*.125,.75,-.38),(s*.19,.65,.045),[(0,.109),(.35,.114),(.72,.094),(1,.084)],pants),
+                       capsule("SM_Calf",(s*.19,.65,.045),(s*.19,.19,.157),[(0,.086),(.22,.086),(.65,.066),(1,.062)],pants)])
+    shoe_parts.append(loft("SM_Shoe",[(.086,.082,.176,.04),(.108,.086,.184,.04),(.128,.078,.168,.04),
+                     (.164,.069,.134,.025),(.204,.052,.082,-.025)],dark,(s*.19,0,.19),exponent=3))
+pants_obj=finish(join(pant_parts,"SM_Employee_Trousers_LOD0"),6300,remesh=.0075)
 shoes=finish(join(shoe_parts,"SM_Employee_Shoes_LOD0"),1400,subdiv=1)
 
-# Tailored collar, cuffs, placket, pocket and sneaker soles share the trim atlas.
+# Modern studio overshirt collar, rolled cuffs, chest ID badge lanyard, and crisp sneaker soles.
 trim_parts=[]
 for s in (-1,1):
-    collar=[(s*.018,1.32,-.354),(s*.078,1.302,-.335),(s*.106,1.214,-.275),(s*.034,1.257,-.282)]
-    trim_parts.append(mesh("SM_Collar",collar+[(x,y,z-.006) for x,y,z in collar],
+    collar=[(s*.026,1.326,-.336),(s*.098,1.310,-.322),(s*.124,1.216,-.252),(s*.042,1.262,-.260)]
+    trim_parts.append(mesh("SM_Collar",collar+[(x,y,z-.010) for x,y,z in collar],
                            [(0,1,2,3),(7,6,5,4),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)],shirt_trim))
-    trim_parts.append(capsule("SM_Cuff",(s*.288,.967,-.135),(s*.278,.974,-.112),[(0,.065),(.25,.067),(.8,.067),(1,.064)],shirt_trim))
-    trim_parts.append(loft("SM_Sole",[(.073,.083,.182,.04),(.096,.083,.183,.04)],trim,(s*.19,0,.19),exponent=3,sides=32))
-for yy in (.94,1.045,1.155):
-    trim_parts.append(ellipsoid("SM_Button",(0,yy,-.252),(.005,.005,.005),trim,16,8))
-trim_parts.append(curve("SM_Placket",[(0,.84,-.264),(0,1.04,-.251),(0,1.22,-.27)],.0025,shirt_trim))
-trim_parts.append(curve("SM_Pocket",[(-.17,1.15,-.29),(-.17,1.075,-.277),(-.115,1.07,-.267),(-.10,1.146,-.266)],.0016,shirt_trim))
-trim_obj=finish(join(trim_parts,"SM_Employee_Trim_LOD0"),1400)
+    trim_parts.append(capsule("SM_Cuff",(s*.288,.967,-.135),(s*.278,.974,-.110),[(0,.068),(.25,.070),(.8,.070),(1,.066)],shirt_trim))
+    trim_parts.append(loft("SM_Sole",[(.072,.087,.186,.04),(.098,.087,.187,.04)],trim,(s*.19,0,.19),exponent=3,sides=32))
+trim_parts.append(curve("SM_Lanyard",[(-.092,1.305,-.355),(-.062,1.225,-.252),(-.028,1.145,-.242),(0,1.088,-.240),(.028,1.145,-.242),(.062,1.225,-.252),(.092,1.305,-.355)],.0038,shirt_trim))
+trim_parts.append(loft("SM_Badge",[(1.008,.038,.006),(1.088,.038,.006)],trim,(0,0,-.236),sides=16,exponent=4))
+trim_obj=finish(join(trim_parts,"SM_Employee_Trim_LOD0"),1600)
 
 eye_parts, iris_parts, lid_parts, glasses_parts=[] ,[],[],[]
 for s in (-1,1):
-    xx=s*.059
-    eye_parts.append(ellipsoid("SM_EyeWhite",(xx,1.59,-.268),(.031,.011,.011),trim))
-    iris_parts.append(ellipsoid("SM_Iris",(xx-s*.002,1.589,-.256),(.010,.009,.003),iris,24,12))
-    iris_parts.append(ellipsoid("SM_Pupil",(xx-s*.002,1.589,-.253),(.0045,.0055,.001),dark,20,12))
+    xx=s*.064
+    eye_parts.append(ellipsoid("SM_EyeWhite",(xx,1.608,-.252),(.036,.020,.014),trim))
+    eye_parts.append(ellipsoid("SM_EyeGlint",(xx-s*.007,1.615,-.236),(.0042,.0048,.0022),trim,16,10))
+    iris_parts.append(ellipsoid("SM_Iris",(xx-s*.002,1.607,-.241),(.015,.016,.0045),iris,24,12))
+    iris_parts.append(ellipsoid("SM_Pupil",(xx-s*.002,1.607,-.237),(.008,.0095,.0022),dark,20,12))
     for up in (True,False):
-        lid_parts.append(curve("SM_Lid",[(xx-.031,1.59,-.271),(xx-.012,1.59+(.012 if up else -.009),-.254),
-                             (xx+.013,1.59+(.012 if up else -.009),-.254),(xx+.031,1.59,-.271)],.0029,skin))
-    iris_parts.append(curve("SM_Brow",[(s*.029,1.634,-.265),(s*.06,1.64,-.265),(s*.096,1.625,-.281)],.005,hair))
-    glasses_parts.append(curve("SM_Frame",[(s*.022,1.611,-.241),(s*.041,1.62,-.24),(s*.085,1.612,-.25),
-                           (s*.095,1.588,-.253),(s*.073,1.573,-.245),(s*.035,1.576,-.235),(s*.022,1.611,-.241)],.0038,metal))
-    glasses_parts.append(curve("SM_Temple",[(s*.093,1.608,-.254),(s*.145,1.615,-.31),(s*.151,1.60,-.41)],.003,metal))
-glasses_parts.append(curve("SM_Bridge",[(-.024,1.606,-.24),(0,1.612,-.225),(.024,1.606,-.24)],.0032,metal))
-lid_parts.append(curve("SM_Lips",[(-.032,1.46,-.264),(-.01,1.464,-.253),(0,1.46,-.249),(.013,1.464,-.253),(.032,1.46,-.264)],.004,skin))
-eyes=finish(join(eye_parts,"SM_Employee_Eyes_LOD0"),900)
-irises=finish(join(iris_parts,"SM_Employee_Irises_LOD0"),900)
+        lid_parts.append(curve("SM_Lid",[(xx-.035,1.608,-.255),(xx-.013,1.608+(.018 if up else -.013),-.238),
+                             (xx+.014,1.608+(.018 if up else -.013),-.238),(xx+.035,1.608,-.255)],.0032,skin))
+    iris_parts.append(curve("SM_Brow",[(s*.032,1.655,-.252),(s*.066,1.662,-.251),(s*.104,1.647,-.268)],.0062,hair))
+    glasses_parts.append(curve("SM_Frame",[(s*.022,1.630,-.225),(s*.044,1.642,-.224),(s*.092,1.632,-.234),
+                           (s*.104,1.602,-.238),(s*.080,1.582,-.230),(s*.036,1.586,-.220),(s*.022,1.630,-.225)],.0046,metal))
+    glasses_parts.append(curve("SM_Temple",[(s*.102,1.624,-.238),(s*.158,1.632,-.305),(s*.166,1.615,-.410)],.0034,metal))
+glasses_parts.append(curve("SM_Bridge",[(-.024,1.622,-.224),(0,1.628,-.212),(.024,1.622,-.224)],.0038,metal))
+lid_parts.append(curve("SM_Lips",[(-.036,1.476,-.252),(-.013,1.468,-.238),(0,1.466,-.235),(.013,1.468,-.238),(.036,1.476,-.252)],.0046,skin))
+eyes=finish(join(eye_parts,"SM_Employee_Eyes_LOD0"),1000)
+irises=finish(join(iris_parts,"SM_Employee_Irises_LOD0"),1000)
 lids=finish(join(lid_parts,"SM_Employee_Lids_LOD0"),1200)
-glasses=finish(join(glasses_parts,"SM_Employee_Glasses_LOD0"),1000)
+glasses=finish(join(glasses_parts,"SM_Employee_Glasses_LOD0"),1100)
 
 
 def hair_style(style):
@@ -351,12 +352,12 @@ def hair_style(style):
         for j in range(sides):
             angle=j*2*math.pi/sides
             front=max(0,math.cos(angle))
-            phi=.005+(1.91-front*.91)*t
-            ripple=.003*math.cos(angle*18+t*5)*math.sin(phi)
-            part=.014*math.sin(angle+.8)*math.sin(phi) if style==0 else 0
-            xx=math.sin(angle)*math.sin(phi)*(.174+ripple)
-            yy=1.587+math.cos(phi)*.247+part
-            zz=-.416+math.cos(angle)*math.sin(phi)*(.168+ripple)
+            phi=.005+(1.92-front*.90)*t
+            ripple=.004*math.cos(angle*14+t*4)*math.sin(phi)
+            part=.018*math.sin(angle+.7)*math.sin(phi) if style==0 else 0
+            xx=math.sin(angle)*math.sin(phi)*(.192+ripple)
+            yy=1.602+math.cos(phi)*.264+part
+            zz=-.416+math.cos(angle)*math.sin(phi)*(.184+ripple)
             verts.append((xx,yy,zz))
     for i in range(rings):
         for j in range(sides):
@@ -366,15 +367,22 @@ def hair_style(style):
     faces.append(tuple(rings*sides+j for j in range(sides)))
     parts=[mesh("SM_HairCap",verts,faces,hair)]
     if style==0:
-        # Side-swept quiff; the scalloped surface reads in silhouette and light.
+        # Smooth natural side-swept studio wave following the crown curvature.
         for i in range(5):
-            xx=-.102+i*.039
-            parts.append(curve("SM_HairLock",[(xx,1.725,-.295),(xx+.038,1.805,-.355),(.035+xx*.6,1.818,-.44)],.019-i*.001,hair))
+            xx=-.095+i*.044
+            arc=math.cos((i-2)*.42)
+            parts.append(curve("SM_HairLock",[(xx,1.725+arc*.022,-.285),(xx+.032,1.808+arc*.025,-.362),(.028+xx*.6,1.815+arc*.018,-.455)],.0155,hair))
     elif style==1:
-        parts.append(loft("SM_Bob",[(1.34,.116,.053),(1.385,.172,.065),(1.55,.169,.067),(1.69,.12,.04)],hair,(0,0,-.51)))
+        # Rounded studio bob with soft face-framing side locks.
+        parts.append(loft("SM_Bob",[(1.35,.130,.062),(1.40,.192,.076),(1.57,.188,.076),(1.72,.135,.048)],hair,(0,0,-.52)))
+        for s in (-1,1):
+            parts.append(curve("SM_BobSide",[(s*.165,1.71,-.34),(s*.178,1.56,-.30),(s*.152,1.43,-.33)],.028,hair))
     else:
-        parts.append(ellipsoid("SM_Bun",(0,1.646,-.596),(.075,.075,.063),hair))
-    return finish(join(parts,"SM_Employee_Hair"+str(style)+"_LOD0"),3000,remesh=.006)
+        # High casual studio bun + soft parted bangs.
+        parts.append(ellipsoid("SM_Bun",(0,1.795,-.565),(.086,.082,.074),hair))
+        for s in (-1,1):
+            parts.append(curve("SM_Bangs",[(0,1.79,-.29),(s*.075,1.745,-.265),(s*.142,1.665,-.295)],.024,hair))
+    return finish(join(parts,"SM_Employee_Hair"+str(style)+"_LOD0"),3200,remesh=.006)
 
 
 hairs=[hair_style(i) for i in range(3)]

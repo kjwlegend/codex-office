@@ -330,7 +330,7 @@
         }return true;
       });
       const ids=new Set(visible.map(n=>n.id)),edges=graph.edges.filter(e=>ids.has(e.source)&&ids.has(e.target)&&(e.kind==='delegation'||e.kind==='subagent'||e.kind==='collaboration'&&showCollaboration));
-      if(office.available)office.update({nodes:visible,edges,states:branchStates(pool),selected,related,wanted,children,collapsed,mode:sceneMode,motion:observing,observation:!connected?'offline':graph.data_stale?'stale':paused?'paused':'live',fit:needsFit});
+      if(office.available)office.update({nodes:visible,allNodes:nodes,edges,states:branchStates(pool),selected,related,wanted,children,collapsed,mode:sceneMode,motion:observing,observation:!connected?'offline':graph.data_stale?'stale':paused?'paused':'live',fit:needsFit});
       $('agent-empty').hidden=Boolean(visible.length)||!office.available;
       if(!visible.length)$('agent-empty').innerHTML=ui('<strong>当前范围没有匹配的工作</strong><span>可以查看最近会话，或调整项目、模型和状态筛选。</span><button id="agent-show-recent">查看最近 24 小时</button>');
       hasFit=true;needsFit=false;return;
@@ -376,9 +376,27 @@
     }).join(''):'<p class="empty">'+ui('当前没有未处理记录')+'</p>';
   }
   function customForm(n){
-    const p=personal.get(n.id),option=(v,label,current)=>'<option value="'+v+'" '+(v===current?'selected':'')+'>'+ui(label)+'</option>';
-    const colors=(values,current)=>option('auto','自动',current)+values.map((color,i)=>option(color,(values===personal.projectPalette?['森林绿','海蓝','陶土','紫灰','橄榄','青绿']:['海蓝','森林绿','玫瑰','紫灰','暖金','青绿'])[i],current)).join('');
-    return '<details id="agent-custom-details"><summary>'+ui('员工与工位自定义')+'</summary><form class="agent-custom-form" id="agent-custom-form"><label>'+ui('显示昵称')+'<input id="custom-nickname" maxlength="32" aria-label="'+ui('显示昵称')+'" value="'+esc(p.nickname)+'" placeholder="'+esc(n.agent_name||n.title)+'"></label><div class="agent-custom-grid"><label>'+ui('员工形象')+'<select id="custom-species" aria-label="'+ui('员工形象')+'">'+[['auto','自动'],['human','人类'],['cow','奶牛'],['horse','马']].map(([v,t])=>option(v,t,p.species)).join('')+'</select></label><label>'+ui('服装颜色')+'<select id="custom-shirt" aria-label="'+ui('服装颜色')+'">'+colors(personal.palette,p.shirt)+'</select></label><label>'+ui('桌面摆件')+'<select id="custom-desk" aria-label="'+ui('桌面摆件')+'">'+[['default','默认'],['plant','绿植'],['notebook','笔记本'],['coffee','咖啡']].map(([v,t])=>option(v,t,p.desk)).join('')+'</select></label><label>'+ui('项目配色')+'<select id="custom-project-color" aria-label="'+ui('项目配色')+'">'+colors(personal.projectPalette,personal.project(n.project_id))+'</select></label></div><div><button class="primary-button">'+ui('保存外观')+'</button> <button class="text-button" type="button" id="custom-reset">'+ui('恢复默认外观')+'</button></div><small>'+ui('设置保存在当前浏览器，项目配色应用于整个办公区。')+'</small><span id="custom-message" class="agent-custom-message" role="status"></span></form></details>';
+    const p=personal.get(n.id),projColor=personal.project(n.project_id);
+    const option=(v,label,current)=>'<option value="'+v+'" '+(v===current?'selected':'')+'>'+ui(label)+'</option>';
+    const sLabels=personal.paletteLabels||{},pLabels=personal.projectPaletteLabels||{};
+    const colors=(values,labels,current)=>option('auto','自动',current)+values.map(color=>option(color,labels[color]||color,current)).join('');
+    const swatches=(values,labels,current,attr)=>'<button type="button" class="swatch-btn swatch-auto" data-'+attr+'="auto" aria-pressed="'+String(current==='auto')+'" title="'+esc(ui('自动'))+'">A</button>'+values.map(color=>'<button type="button" class="swatch-btn" data-'+attr+'="'+color+'" aria-pressed="'+String(current===color)+'" style="--swatch:'+color+'" title="'+esc(ui(labels[color]||color))+'"></button>').join('');
+    const speciesCards=[['auto','自动','✦'],['human','人类','☺'],['cow','奶牛','🐮'],['horse','马','🐴']].map(([v,t,icon])=>'<button type="button" class="visual-pick-btn" data-pick-species="'+v+'" aria-pressed="'+String(p.species===v)+'"><i>'+icon+'</i><span>'+esc(ui(t))+'</span></button>').join('');
+    const deskCards=[['default','默认','◫'],['plant','绿植','🌿'],['notebook','笔记本','📓'],['coffee','咖啡','☕']].map(([v,t,icon])=>'<button type="button" class="visual-pick-btn" data-pick-desk="'+v+'" aria-pressed="'+String(p.desk===v)+'"><i>'+icon+'</i><span>'+esc(ui(t))+'</span></button>').join('');
+    return '<details id="agent-custom-details" class="inspector-card"><summary>'+ui('员工与工位自定义')+'</summary><form class="agent-custom-form" id="agent-custom-form">'
+      +'<label>'+ui('显示昵称')+'<input id="custom-nickname" maxlength="32" aria-label="'+ui('显示昵称')+'" value="'+esc(p.nickname)+'" placeholder="'+esc(n.agent_name||n.title)+'"></label>'
+      +'<div class="visual-pick-group"><span>'+ui('员工形象')+'</span><div class="visual-pick-row">'+speciesCards+'</div></div>'
+      +'<div class="visual-pick-group"><span>'+ui('服装颜色')+'</span><div class="swatch-row">'+swatches(personal.palette,sLabels,p.shirt,'pick-shirt')+'</div></div>'
+      +'<div class="visual-pick-group"><span>'+ui('桌面摆件')+'</span><div class="visual-pick-row">'+deskCards+'</div></div>'
+      +'<div class="visual-pick-group"><span>'+ui('项目配色')+'</span><div class="swatch-row">'+swatches(personal.projectPalette,pLabels,projColor,'pick-project-color')+'</div></div>'
+      +'<div class="agent-custom-grid"><label>'+ui('员工形象')+'<select id="custom-species" aria-label="'+ui('员工形象')+'">'+[['auto','自动'],['human','人类'],['cow','奶牛'],['horse','马']].map(([v,t])=>option(v,t,p.species)).join('')+'</select></label><label>'+ui('服装颜色')+'<select id="custom-shirt" aria-label="'+ui('服装颜色')+'">'+colors(personal.palette,sLabels,p.shirt)+'</select></label><label>'+ui('桌面摆件')+'<select id="custom-desk" aria-label="'+ui('桌面摆件')+'">'+[['default','默认'],['plant','绿植'],['notebook','笔记本'],['coffee','咖啡']].map(([v,t])=>option(v,t,p.desk)).join('')+'</select></label><label>'+ui('项目配色')+'<select id="custom-project-color" aria-label="'+ui('项目配色')+'">'+colors(personal.projectPalette,pLabels,projColor)+'</select></label></div>'
+      +'<div class="agent-custom-actions"><button class="primary-button">'+ui('保存外观')+'</button> <button class="text-button" type="button" id="custom-reset">'+ui('恢复默认外观')+'</button></div>'
+      +'<small>'+ui('设置保存在当前浏览器，项目配色应用于整个办公区。')+'</small><span id="custom-message" class="agent-custom-message" role="status"></span></form></details>';
+  }
+  function avatarBadgeSvg(species,color){
+    if(species==='cow')return '<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="'+color+'1a"/><ellipse cx="18" cy="19" rx="9" ry="8" fill="#f8fafc" stroke="#334155" stroke-width="1.4"/><ellipse cx="18" cy="23" rx="6.5" ry="4" fill="#f5b8b0"/><circle cx="15" cy="17.5" r="1.4" fill="#0f172a"/><circle cx="21" cy="17.5" r="1.4" fill="#0f172a"/><path d="M11 12c-1-3 1-5 3-4M25 12c1-3-1-5-3-4" stroke="#d4b483" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
+    if(species==='horse')return '<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="'+color+'1a"/><path d="M13 10l2 5h6l2-5" fill="#9b653e"/><ellipse cx="18" cy="19" rx="7.5" ry="9" fill="#9b653e"/><path d="M18 11v10" stroke="#f3e8d2" stroke-width="2.4" stroke-linecap="round"/><circle cx="14.5" cy="17" r="1.3" fill="#0f172a"/><circle cx="21.5" cy="17" r="1.3" fill="#0f172a"/></svg>';
+    return '<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="'+color+'1a"/><circle cx="18" cy="14.5" r="5.5" fill="#f1c5a6" stroke="#334155" stroke-width="1.2"/><path d="M10.5 28c1.2-5 4.2-7.5 7.5-7.5s6.3 2.5 7.5 7.5" fill="'+color+'" opacity=".9"/><path d="M12.5 13.5c1-4 4-5.5 6.5-5 2.5.4 4.2 2 4.5 5" fill="#334155"/></svg>';
   }
   function renderDetail(nodes,children) {
     const panel=$('agent-detail'),n=nodes.find(n=>n.id===selected);panel.hidden=!n;if(!n)return;
@@ -389,7 +407,7 @@
       if(!canEdit&&$('agent-hierarchy-message'))$('agent-hierarchy-message').textContent=ui('观察数据暂不可确认，恢复连接后再保存。');
       return;
     }
-    if(panel.contains(document.activeElement)&&document.activeElement.closest('#agent-custom-form'))return;
+    if(panel.contains(document.activeElement)&&document.activeElement.closest('#agent-custom-form')&&document.activeElement.tagName!=='BUTTON')return;
     const own=costs.get(n.id)||account([]),ids=new Set(),stack=[n];
     while(stack.length){const x=stack.pop();if(ids.has(x.id))continue;ids.add(x.id);stack.push(...(children.get(x.id)||[]));}
     const branch=account([...ids].map(id=>costs.get(id)||{}));
@@ -413,18 +431,54 @@
     const scroll=sameNode?panel.scrollTop:0;
     panel.dataset.selectedAgent=n.id;
     const tmeta = toolInfo(n.agent_tool || 'codex');
-    const openSessionLink = (n.agent_tool || 'codex') === 'codex' ? `<a href="codex://threads/${encodeURIComponent(n.id)}">${ui('打开原会话 ↗')}</a>` : '';
-    panel.innerHTML=ui`<div class="agent-detail-head"><h2><span class="agent-tool-chip" style="--tool-color:${tmeta.color}">${esc(tmeta.label)}</span> ${n.kind==='session'?ui('独立会话 · 主 Agent'):ui('会话内 Subagent')}</h2><button class="icon-button" id="agent-close-detail" aria-label="关闭代理详情">×</button></div>
-      <h3 class="agent-detail-title">${esc(personal.get(n.id).nickname||n.title)}</h3><span class="agent-detail-label">当前主要任务 · ${n.task_source==='current_request_excerpt'?ui('本轮请求短摘录'):ui('会话标题')}</span><div class="agent-detail-task">${esc(n.task_summary)}</div>
-      <p><b>${esc(n.status_label)}</b> · ${esc(n.current_activity)}</p><p>${esc(n.status_reason)}</p>
-      ${customForm(n)}
+    const openSessionLink = (n.agent_tool || 'codex') === 'codex' ? `<a class="inspector-action-btn" href="codex://threads/${encodeURIComponent(n.id)}">${ui('打开原会话 ↗')}</a>` : '';
+    const peers=nodes.filter(x=>x.project_id===n.project_id&&included.has(x.id));
+    const peerIdx=peers.findIndex(x=>x.id===n.id);
+    const prevPeer=peers.length>1?peers[(peerIdx-1+peers.length)%peers.length]:null;
+    const nextPeer=peers.length>1?peers[(peerIdx+1)%peers.length]:null;
+    const prefSpecies=personal.get(n.id).species;
+    const hashId=s=>{let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0;};
+    const resolvedSpecies=prefSpecies==='auto'?['human','cow','horse'][hashId(n.id)%3]:prefSpecies;
+    const in3dMode=sceneMode==='office'||sceneMode==='prison';
+    const statusTone=n.status==='working'?'working':n.status==='failed'?'failed':['waiting_user','waiting_agents'].includes(n.status)?'waiting':'idle';
+    panel.innerHTML=ui`<div class="agent-detail-head">
+        <h2><span class="agent-tool-chip" style="--tool-color:${tmeta.color}">${esc(tmeta.label)}</span> ${n.kind==='session'?ui('独立会话 · 主 Agent'):ui('会话内 Subagent')}</h2>
+        <div class="agent-detail-head-actions">${prevPeer?`<button class="icon-button" data-select-agent="${esc(prevPeer.id)}" title="${ui('上一位成员')}" aria-label="${ui('上一位成员')}">‹</button>`:''}${nextPeer?`<button class="icon-button" data-select-agent="${esc(nextPeer.id)}" title="${ui('下一位成员')}" aria-label="${ui('下一位成员')}">›</button>`:''}<button class="icon-button" id="agent-close-detail" aria-label="关闭代理详情">×</button></div>
+      </div>
+      <div class="inspector-hero" data-status-tone="${statusTone}">
+        <div class="inspector-avatar" style="--tool-color:${tmeta.color}">${avatarBadgeSvg(resolvedSpecies,tmeta.color)}<i class="inspector-status-dot"></i></div>
+        <div class="inspector-hero-meta">
+          <h3 class="agent-detail-title">${esc(personal.get(n.id).nickname||n.title)}</h3>
+          <p class="inspector-status-line"><b>${esc(n.status_label)}</b> · ${esc(n.current_activity)}</p>
+        </div>
+      </div>
+      <div class="inspector-quick-actions">
+        ${in3dMode?`<button type="button" class="inspector-action-btn primary" data-inspector-action="closeup" data-agent-id="${esc(n.id)}">🎯 ${ui('拉近特写')}</button><button type="button" class="inspector-action-btn" data-inspector-action="room" data-project-id="${esc(n.project_id)}">🏢 ${ui('定位办公区')}</button>`:''}
+        <button type="button" class="inspector-action-btn" data-inspector-action="copy-id" data-copy-value="${esc(n.id)}">⧉ ${ui('复制 ID')}</button>
+        ${openSessionLink}
+      </div>
+      <nav class="inspector-jump-bar" aria-label="${ui('快速跳转')}">
+        <button type="button" data-inspector-jump="task">${ui('任务')}</button>
+        <button type="button" data-inspector-jump="usage">${ui('用量')}</button>
+        <button type="button" data-inspector-jump="custom">${ui('外观')}</button>
+        ${n.kind==='session'?`<button type="button" data-inspector-jump="hierarchy">${ui('编排')}</button>`:''}
+      </nav>
+      <section class="inspector-section" data-section="task">
+        <span class="agent-detail-label">当前主要任务 · ${n.task_source==='current_request_excerpt'?ui('本轮请求短摘录'):ui('会话标题')}</span>
+        <div class="agent-detail-task">${esc(n.task_summary)}</div>
+        <p class="inspector-reason">${esc(n.status_reason)}</p>
+      </section>
       ${relationships?ui`<nav class="agent-detail-relationships" aria-label="Agent 连接关系">${relationships}</nav>`:''}
+      <section class="inspector-section" data-section="usage">
+        <span class="agent-detail-label">自身用量 · ${scope.start} — ${scope.end}</span>
+        <div class="agent-detail-stats"><div><b>${compact(own.total_tokens)}</b><small>Token · ${number(own.calls)} 续跑</small></div><div><b>${spend(own)}</b><small>API 等价已计价小计</small></div><div><b>${compact(own.cached_input_tokens)}</b><small>缓存命中 Token</small></div><div><b>${own.input_tokens?(own.cached_input_tokens/own.input_tokens*100).toFixed(1)+'%':'—'}</b><small>缓存命中率</small></div></div>
+        <p>当前组织分支合计（含自身）：${compact(branch.total_tokens)} Token · ${spend(branch)}${branch.unknown_price_calls?ui(' · 含未计价用量'):''}。结果返回不代表已经验收或合并。</p>
+        <div class="agent-detail-actions"><button class="text-button" id="agent-project-usage" data-project-name="${esc(n.project)}">查看项目用量 ↗</button></div>
+      </section>
       <dl><dt>所属工具</dt><dd>${esc(tmeta.label)}</dd><dt>模型</dt><dd>${esc(n.model)} · ${esc(n.reasoning_effort)}</dd><dt>最近活动</dt><dd>${esc(last)}</dd><dt>项目</dt><dd>${esc(n.project)}</dd><dt>业务上级</dt><dd>${esc(n.kind==='subagent'?ui('不适用；这是会话内代理'):parent?.title||ui('独立编排 / 未指定'))}</dd><dt>发起会话</dt><dd>${esc(creator?.title||ui('没有可确认的发起记录'))}</dd>${n.kind==='subagent'?ui`<dt>归属会话</dt><dd>${esc(byId.get(n.owner_session_id)?.title||ui('归属待确认'))}</dd>`:''}<dt>工作目录</dt><dd>${esc(n.cwd)}</dd></dl>
-      <span class="agent-detail-label">自身用量 · ${scope.start} — ${scope.end}</span><div class="agent-detail-stats"><div><b>${compact(own.total_tokens)}</b><small>Token · ${number(own.calls)} 续跑</small></div><div><b>${spend(own)}</b><small>API 等价已计价小计</small></div><div><b>${compact(own.cached_input_tokens)}</b><small>缓存命中 Token</small></div><div><b>${own.input_tokens?(own.cached_input_tokens/own.input_tokens*100).toFixed(1)+'%':'—'}</b><small>缓存命中率</small></div></div>
-      <p>当前组织分支合计（含自身）：${compact(branch.total_tokens)} Token · ${spend(branch)}${branch.unknown_price_calls?ui(' · 含未计价用量'):''}。结果返回不代表已经验收或合并。</p>
-      <div class="agent-detail-actions">${openSessionLink}<button class="text-button" id="agent-project-usage" data-project-name="${esc(n.project)}">查看项目用量 ↗</button></div>
-      ${n.kind==='session'?ui`<details id="agent-hierarchy-details"><summary>业务编排 · ${n.hierarchy_mode==='manual'?ui('手动指定'):ui('按发起记录组织')}</summary><p>只修改工作台的业务关系，不修改原会话，不发送任何 Agent 指令。</p><form id="agent-hierarchy-form"><label>业务上级<select id="agent-parent" aria-label="业务上级" ${!canEdit?'disabled':''}><option value="">无上级 · 独立编排</option>${options.map(x=>`<option value="${esc(x.id)}" ${x.id===n.business_parent_id?'selected':''}>${esc(x.project+' · '+x.title.slice(0,65))}</option>`).join('')}</select></label><div class="agent-hierarchy-buttons"><button class="primary-button" ${!canEdit?'disabled':''}>保存业务层级</button><button type="button" class="text-button" id="agent-auto-parent" ${!canEdit?'disabled':''}>恢复自动</button></div><span id="agent-hierarchy-message" class="agent-hierarchy-message" role="status">${canEdit?'':connected?ui('观察数据暂不可确认，恢复后再保存。'):ui('请通过本地服务打开后修改。')}</span></form></details>`:''}
-      <details><summary>身份与数据来源</summary><p>会话 ID：<code>${esc(n.id)}</code></p><p>状态来自本地最新回合记录；不是对运行进程的确定性探测。只展示标题、代理组织和安全元数据，不展示完整聊天、思考过程或命令输出。</p></details>`;
+      ${customForm(n)}
+      ${n.kind==='session'?ui`<details id="agent-hierarchy-details" class="inspector-card"><summary>业务编排 · ${n.hierarchy_mode==='manual'?ui('手动指定'):ui('按发起记录组织')}</summary><p>只修改工作台的业务关系，不修改原会话，不发送任何 Agent 指令。</p><form id="agent-hierarchy-form"><label>业务上级<select id="agent-parent" aria-label="业务上级" ${!canEdit?'disabled':''}><option value="">无上级 · 独立编排</option>${options.map(x=>`<option value="${esc(x.id)}" ${x.id===n.business_parent_id?'selected':''}>${esc(x.project+' · '+x.title.slice(0,65))}</option>`).join('')}</select></label><div class="agent-hierarchy-buttons"><button class="primary-button" ${!canEdit?'disabled':''}>保存业务层级</button><button type="button" class="text-button" id="agent-auto-parent" ${!canEdit?'disabled':''}>恢复自动</button></div><span id="agent-hierarchy-message" class="agent-hierarchy-message" role="status">${canEdit?'':connected?ui('观察数据暂不可确认，恢复后再保存。'):ui('请通过本地服务打开后修改。')}</span></form></details>`:''}
+      <details class="inspector-card"><summary>身份与数据来源</summary><p>会话 ID：<code>${esc(n.id)}</code></p><p>状态来自本地最新回合记录；不是对运行进程的确定性探测。只展示标题、代理组织和安全元数据，不展示完整聊天、思考过程或命令输出。</p></details>`;
     [...panel.querySelectorAll('details')].forEach((d,i)=>{if(openDetails[i])d.open=true;});
     panel.scrollTop=scroll;
   }
@@ -452,13 +506,43 @@
   }
   function centerSelected() {
     if(sceneMode==='pixel'){pixelOffice?.available&&pixelOffice.focus(selected);return;}
-    if(sceneMode!=='graph'){office?.available&&office.focus(selected);return;}
+    if(sceneMode!=='graph'){office?.available&&office.focus(selected,{animate:true});return;}
     const p=positions.get(selected),v=$('agent-viewport');if(!p)return;
     const detail=$('agent-detail'),available=v.clientWidth-(detail.hidden?0:detail.offsetWidth+24);
     transform.x=Math.max(130,available/2)-(p.x+p.width/2)*transform.scale;transform.y=v.clientHeight/2-(p.y+p.height/2)*transform.scale;applyTransform();
   }
+  function applyLiveCustom(patch){
+    const n=graph.nodes.find(x=>x.id===selected);if(!n)return;
+    const cur=personal.get(n.id),next={species:patch.species??($('custom-species')?.value||cur.species),shirt:patch.shirt??($('custom-shirt')?.value||cur.shirt),nickname:$('custom-nickname')?.value??cur.nickname,desk:patch.desk??($('custom-desk')?.value||cur.desk)};
+    const color=patch.projectColor??($('custom-project-color')?.value||personal.project(n.project_id));
+    const ok=personal.save(n.id,n.project_id,next,color);
+    if($('agent-custom-details'))$('agent-custom-details').open=true;
+    if($('custom-message'))$('custom-message').textContent=ui(ok?'外观已保存':'浏览器无法保存，外观仅在本页生效。');
+  }
   document.addEventListener('click',event=>{
     const target=event.target.closest('button');if(!target)return;
+    if(target.dataset.inspectorAction){
+      const act=target.dataset.inspectorAction;
+      if(act==='closeup'&&office?.available){office.focus(target.dataset.agentId,{closeup:true,animate:true});}
+      else if(act==='room'&&office?.available){office.focusProject(target.dataset.projectId);}
+      else if(act==='copy-id'){
+        const val=target.dataset.copyValue||'';
+        navigator.clipboard?.writeText?.(val).catch(()=>{});
+        const old=target.textContent;target.textContent='✓ '+ui('已复制');setTimeout(()=>{target.textContent=old;},1400);
+      }
+      return;
+    }
+    if(target.dataset.inspectorJump){
+      const sec=target.dataset.inspectorJump;
+      if(sec==='custom'&&$('agent-custom-details')){$('agent-custom-details').open=true;$('agent-custom-details').scrollIntoView({behavior:'smooth',block:'nearest'});}
+      else if(sec==='hierarchy'&&$('agent-hierarchy-details')){$('agent-hierarchy-details').open=true;$('agent-hierarchy-details').scrollIntoView({behavior:'smooth',block:'nearest'});}
+      else{const el=$('agent-detail')?.querySelector('[data-section="'+sec+'"]');el?.scrollIntoView({behavior:'smooth',block:'nearest'});}
+      return;
+    }
+    if(target.dataset.pickSpecies){if($('custom-species'))$('custom-species').value=target.dataset.pickSpecies;applyLiveCustom({species:target.dataset.pickSpecies});return;}
+    if(target.dataset.pickShirt){if($('custom-shirt'))$('custom-shirt').value=target.dataset.pickShirt;applyLiveCustom({shirt:target.dataset.pickShirt});return;}
+    if(target.dataset.pickDesk){if($('custom-desk'))$('custom-desk').value=target.dataset.pickDesk;applyLiveCustom({desk:target.dataset.pickDesk});return;}
+    if(target.dataset.pickProjectColor){if($('custom-project-color'))$('custom-project-color').value=target.dataset.pickProjectColor;applyLiveCustom({projectColor:target.dataset.pickProjectColor});return;}
     if(target.id==='agent-attention-toggle'){const panel=$('agent-attention-panel');panel.hidden=!panel.hidden;target.setAttribute('aria-expanded',String(!panel.hidden));renderAttention(observedNodes());}
     else if(target.id==='attention-close'){$('agent-attention-panel').hidden=true;$('agent-attention-toggle').setAttribute('aria-expanded','false');$('agent-attention-toggle').focus();}
     else if(target.dataset.attentionMark){const n=observedNodes().find(n=>n.id===target.dataset.attentionId);if(n){personal.mark(n,target.dataset.attentionMark);renderAttention(observedNodes());}}

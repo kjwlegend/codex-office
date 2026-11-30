@@ -61,11 +61,14 @@ Codex Office 以纯只读方式自动发现本机 **Codex、Claude Code、Gemini
 
 *以上预览图均使用虚构项目（Coffee Shop / Orbit Notes）、虚构 Agent 与合成用量数据生成。*
 
-## v0.4.1 主要更新
+## v0.4.3 主要更新
 
-- **订阅额度监控与剩余可消耗 Token 预估**：新增「订阅与额度」页面与总览速览条。自动采集 Codex 日志中的 `rate_limits`（套餐档位、多重置窗口、精确倒计时与 Credits 余额）以及官方 Antigravity CLI（`agy -p /usage`）的 Gemini / Claude & GPT 多模型池实时配额；结合全设备历史多周期消耗实测反推满额容量，按当前缓存命中率与主力模型折算预估剩余可消耗 Token；同时支持为 Claude Code、Cursor 与 API 预算配置套餐预设。
-- **多设备 S3 / Cloudflare R2 / 阿里云 OSS 云端聚合**：新增纯 Python 标准库 SigV4 同步引擎（`python3 codex_usage.py sync` 及页面「立即云同步」），每台设备仅幂等同步脱敏小时级统计（保留长短上下文 `pricing_tier` 无损计价）与额度快照，无须常在线主机或额外依赖，并在全局筛选与探索分析新增「设备」维度。
-- **Obsidian & Electric Indigo 设计体系与多 Agent 全量接入**：延续现代浅灰白画布与电光靛蓝设计语言，统一支持 Codex、Claude Code、Gemini CLI、Antigravity（IDE/CLI）、Cursor、OpenCode 与 2D 像素工坊。
+- **3D 办公室全量重构（人物 · 场景 · 交互）**：
+  - **Blender 5.2 角色重塑**：重新雕刻并导出人类、奶牛、马三位 9 骨骼 3D 同事资产（更精致的风格化工作室比例、明眸高光眼神、圆框眼镜、胸前工牌挂绳，保持 LOD0 ≤ 40k / LOD1 < 40% 与远景 `BoxGeometry` 高性能批处理）。
+  - **多 Agent 工具 3D 识别与暗夜工作室**：按 `agent_tool` 自动着色工服、桌垫、桌下灯带与动态 IDE/终端屏幕；主 Agent 升级为双联斜角显示器与高背椅，Antigravity 员工带悬浮靛蓝光环；新增 **日间现代工作室 / 暗夜赛博工作室** 一键切换、按团队规模自适应房间布局、建筑网格地坪雾效与 `OrbitControls` 阻尼平滑运镜。
+  - **右侧停靠式 Studio Inspector**：桌面端将员工详情重构为无重叠停靠侧栏，新增角色头像卡、同区成员快切、3D 一键特写/定位动作、可视化色块实时换装与 3D 顶部多工具快筛条。
+- **Antigravity CLI 配额探测优化**：放宽 `agy -p /usage` 与 `/credits` 冷启动超时阈值（`60s` / `30s`），提升多设备周订阅额度自动拉取稳定性。
+- **延续 v0.4.1–v0.4.2 能力**：包含订阅与额度三栏监控、高密度总览排版、S3 / Cloudflare R2 / 阿里云 OSS 多设备云同步，以及 6 大主流 Agent 工具统一只读观测。
 
 ## 快速开始
 

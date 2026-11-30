@@ -8,42 +8,42 @@
   "objects": [
     {
       "name": "SM_Employee_Skin_LOD0",
-      "triangles": 14200,
+      "triangles": 14000,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Skin_LOD1",
-      "triangles": 4544,
+      "triangles": 4480,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Shirt_LOD0",
-      "triangles": 7998,
+      "triangles": 7800,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Shirt_LOD1",
-      "triangles": 2558,
+      "triangles": 2496,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Trousers_LOD0",
-      "triangles": 6500,
+      "triangles": 6300,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Trousers_LOD1",
-      "triangles": 2080,
+      "triangles": 2016,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
@@ -64,103 +64,103 @@
     },
     {
       "name": "SM_Employee_Trim_LOD0",
-      "triangles": 1400,
+      "triangles": 1600,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 2
     },
     {
       "name": "SM_Employee_Trim_LOD1",
-      "triangles": 448,
+      "triangles": 512,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 2
     },
     {
       "name": "SM_Employee_Eyes_LOD0",
-      "triangles": 900,
-      "uv_layers": 1,
-      "nonmanifold_edges": 0,
-      "materials": 1
-    },
-    {
-      "name": "SM_Employee_Eyes_LOD1",
-      "triangles": 288,
-      "uv_layers": 1,
-      "nonmanifold_edges": 0,
-      "materials": 1
-    },
-    {
-      "name": "SM_Employee_Irises_LOD0",
-      "triangles": 900,
-      "uv_layers": 1,
-      "nonmanifold_edges": 0,
-      "materials": 3
-    },
-    {
-      "name": "SM_Employee_Irises_LOD1",
-      "triangles": 288,
-      "uv_layers": 1,
-      "nonmanifold_edges": 0,
-      "materials": 3
-    },
-    {
-      "name": "SM_Employee_Glasses_LOD0",
       "triangles": 1000,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
-      "name": "SM_Employee_Glasses_LOD1",
+      "name": "SM_Employee_Eyes_LOD1",
       "triangles": 320,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
+      "name": "SM_Employee_Irises_LOD0",
+      "triangles": 1000,
+      "uv_layers": 1,
+      "nonmanifold_edges": 0,
+      "materials": 3
+    },
+    {
+      "name": "SM_Employee_Irises_LOD1",
+      "triangles": 320,
+      "uv_layers": 1,
+      "nonmanifold_edges": 0,
+      "materials": 3
+    },
+    {
+      "name": "SM_Employee_Glasses_LOD0",
+      "triangles": 1100,
+      "uv_layers": 1,
+      "nonmanifold_edges": 0,
+      "materials": 1
+    },
+    {
+      "name": "SM_Employee_Glasses_LOD1",
+      "triangles": 352,
+      "uv_layers": 1,
+      "nonmanifold_edges": 0,
+      "materials": 1
+    },
+    {
       "name": "SM_Employee_Hair0_LOD0",
-      "triangles": 3000,
+      "triangles": 3200,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Hair0_LOD1",
-      "triangles": 960,
+      "triangles": 1024,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Hair1_LOD0",
-      "triangles": 3000,
+      "triangles": 3200,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Hair1_LOD1",
-      "triangles": 960,
+      "triangles": 1024,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Hair2_LOD0",
-      "triangles": 3000,
+      "triangles": 3200,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Hair2_LOD1",
-      "triangles": 960,
+      "triangles": 1024,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     }
   ],
-  "character_lod0_triangles": 37298,
-  "character_lod1_triangles": 11934
+  "character_lod0_triangles": 37400,
+  "character_lod1_triangles": 11968
 }

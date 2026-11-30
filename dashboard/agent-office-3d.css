@@ -3,12 +3,51 @@
 .agent-roster{position:absolute;right:12px;top:75px;z-index:10;font-size:11px;color:var(--ink)}.agent-roster>summary{list-style:none;cursor:pointer;padding:8px 11px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.95);box-shadow:0 4px 14px rgba(15,23,42,.08)}.agent-roster>summary span{margin-left:8px;border-radius:5px;background:var(--accent-soft);color:var(--accent);padding:1px 6px;font-weight:600;font-variant-numeric:tabular-nums}
 .agent-roster-panel{position:absolute;top:calc(100% + 7px);right:0;width:280px;max-height:min(420px,var(--office-panel-height,45vh));overflow:auto;overscroll-behavior:contain;background:rgba(255,255,255,.98);border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:var(--shadow-floating);backdrop-filter:blur(16px)}
 .agent-roster-note{font-size:10px;color:var(--muted);margin:2px 6px 10px}.agent-roster-panel section+section{border-top:1px solid var(--line-soft);margin-top:8px;padding-top:8px}
-.agent-roster-tools{position:sticky;top:-10px;z-index:2;background:#fff;margin:-10px -10px 9px;padding:10px;border-bottom:1px solid var(--line-soft)}.agent-roster-tools input{width:100%;min-width:0;font-size:11px;padding:8px}.agent-roster-tools>div{display:flex;gap:4px;margin-top:7px}.agent-roster-tools button{font-size:10px;flex:1;padding:7px 3px;border-radius:6px;white-space:nowrap;color:var(--muted)}.agent-roster-tools button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:650}.agent-roster-members em{display:block;font-style:normal;font-size:9px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);margin-top:3px}.agent-roster-members button[aria-current="true"]{background:var(--accent-soft);box-shadow:inset 2px 0 var(--accent)}.agent-roster-empty{padding:16px 7px;display:grid;gap:10px;text-align:center}.agent-roster-empty p{margin:0}.agent-roster-empty small{font-size:10px;color:var(--muted)}.agent-roster-empty button{border:1px solid var(--line);padding:8px;border-radius:6px}
-.agent-viewport[data-scene="prison"] .agent-roster-tools{background:#111a2e;border-color:#2c3e5e}.agent-viewport[data-scene="prison"] .agent-roster-tools input{background:#17223a;color:#e2e8f0;border-color:#334866}.agent-viewport[data-scene="prison"] .agent-roster-tools input::placeholder{color:#94a3b8}.agent-viewport[data-scene="prison"] .agent-roster-tools button[aria-pressed="true"],.agent-viewport[data-scene="prison"] .agent-roster-members button[aria-current="true"]{background:#1e293b;color:#a5b4fc}.agent-viewport[data-scene="prison"] .agent-roster-members em,.agent-viewport[data-scene="prison"] .agent-roster-empty small{color:#94a3b8}
+.agent-roster-tools{position:sticky;top:-10px;z-index:2;background:#fff;margin:-10px -10px 9px;padding:10px;border-bottom:1px solid var(--line-soft)}
+.agent-roster-search-row{display:flex;align-items:center;gap:5px}
+.agent-roster-search-row input{flex:1;min-width:0;font-size:11px;padding:7px 8px}
+.agent-roster-pin{flex-shrink:0;width:28px;height:28px;border:1px solid var(--line);border-radius:7px;background:var(--surface-soft);font-size:11px;display:grid;place-items:center;cursor:pointer;opacity:.7;transition:opacity .15s,background .15s,border-color .15s}
+.agent-roster-pin:hover{opacity:1;border-color:#a5b4fc}
+.agent-roster-pin[aria-pressed="true"]{opacity:1;background:var(--accent-soft);border-color:var(--accent)}
+.agent-roster-scopes{display:flex;gap:4px;margin-top:7px}
+.agent-roster-scopes button{font-size:10px;flex:1;padding:6px 3px;border-radius:6px;white-space:nowrap;color:var(--muted)}
+.agent-roster-scopes button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:650}
+.agent-roster-tool-pills{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+.agent-roster-tool-pills[hidden]{display:none}
+.agent-roster-tool-pills button{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:999px;border:1px solid var(--line);background:var(--surface-soft);font-size:9px;color:var(--muted);cursor:pointer}
+.agent-roster-tool-pills button i{width:6px;height:6px;border-radius:50%;background:var(--tool-color,#4f46e5)}
+.agent-roster-tool-pills button[aria-pressed="true"]{border-color:var(--tool-color,var(--accent));background:color-mix(in srgb,var(--tool-color,var(--accent)) 12%,#fff);color:var(--ink);font-weight:650}
+.agent-roster-members em{display:block;font-style:normal;font-size:9px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);margin-top:3px}.agent-roster-members button[aria-current="true"]{background:var(--accent-soft);box-shadow:inset 2px 0 var(--accent)}.agent-roster-empty{padding:16px 7px;display:grid;gap:10px;text-align:center}.agent-roster-empty p{margin:0}.agent-roster-empty small{font-size:10px;color:var(--muted)}.agent-roster-empty button{border:1px solid var(--line);padding:8px;border-radius:6px}
+.agent-3d-quickbar{position:absolute;left:12px;top:64px;z-index:7;display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:calc(100% - 140px);pointer-events:none}
+.agent-3d-mood-switch,.agent-3d-tool-strip{display:flex;align-items:center;gap:3px;padding:3px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.92);box-shadow:0 4px 14px rgba(15,23,42,.06);backdrop-filter:blur(12px);pointer-events:auto}
+.agent-3d-mood-switch[hidden],.agent-3d-tool-strip[hidden]{display:none}
+.agent-3d-mood-switch button{padding:4px 8px;border-radius:6px;font-size:10px;color:var(--muted);white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.agent-3d-mood-switch button:hover{color:var(--ink)}
+.agent-3d-mood-switch button[aria-pressed="true"]{background:var(--ink);color:#fff;font-weight:600;box-shadow:0 1px 4px rgba(15,23,42,.2)}
+.agent-3d-tool-strip button{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;font-size:10px;color:var(--muted);white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.agent-3d-tool-strip button i{width:6px;height:6px;border-radius:50%;background:var(--tool-color,#4f46e5);flex-shrink:0}
+.agent-3d-tool-strip button b{font-size:9px;font-weight:650;opacity:.75;font-variant-numeric:tabular-nums}
+.agent-3d-tool-strip button:hover{background:var(--surface-soft);color:var(--ink)}
+.agent-3d-tool-strip button[aria-pressed="true"]{background:color-mix(in srgb,var(--tool-color,#4f46e5) 14%,#fff);color:var(--ink);font-weight:650;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tool-color,#4f46e5) 45%,transparent)}
+@media(max-width:760px){.agent-3d-quickbar{top:auto;bottom:108px;left:10px;max-width:calc(100% - 20px)}.agent-3d-tool-strip{display:none}}
+/* Unified dark-mode styling for both Prison and 3D Cyber Night Studio */
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-tools{background:#111a2e;border-color:#2c3e5e}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-search-row input{background:#17223a;color:#e2e8f0;border-color:#334866}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-search-row input::placeholder{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-pin{background:#17223a;border-color:#334866;color:#cbd5e1}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-scopes button[aria-pressed="true"],:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-members button[aria-current="true"]{background:#1e293b;color:#a5b4fc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-tool-pills button{background:#17223a;border-color:#334866;color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-tool-pills button[aria-pressed="true"]{background:#1e293b;color:#f8fafc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-members em,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-empty small{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-mood-switch,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-tool-strip{background:rgba(15,23,42,.92);border-color:#334866;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-mood-switch button,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-tool-strip button{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-mood-switch button[aria-pressed="true"]{background:#4f46e5;color:#fff}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-tool-strip button:hover{background:#1e293b;color:#f8fafc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-tool-strip button[aria-pressed="true"]{background:color-mix(in srgb,var(--tool-color,#6366f1) 25%,#0f172a);color:#f8fafc}
 .agent-roster-project{display:grid;gap:3px;width:100%;text-align:left;padding:8px;border-radius:7px}.agent-roster-project strong{font-size:12px;overflow:hidden;text-overflow:ellipsis}.agent-roster-project span{font-size:9px;color:var(--muted)}
 .agent-roster-members{display:grid;gap:2px}.agent-roster-members button{display:flex;align-items:center;gap:6px;min-width:0;text-align:left;padding:7px 8px;border-radius:6px;font-size:10px}.agent-roster-members button>i{width:6px;height:6px;border-radius:50%;flex-shrink:0}.agent-roster-members button>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}.agent-roster-members b{font-size:8px;font-weight:500;color:var(--muted)}.agent-roster-members small{font-size:8px;color:var(--subtle);flex-shrink:0}
 .agent-roster button:hover,.agent-roster button:focus-visible{background:var(--surface-soft);outline:1px solid #c7d2fe;outline-offset:-1px}
-.agent-viewport[data-scene="graph"] .agent-roster{display:none}.agent-viewport[data-scene="prison"] .agent-roster{color:#e2e8f0}.agent-viewport[data-scene="prison"] .agent-roster>summary,.agent-viewport[data-scene="prison"] .agent-roster-panel{background:rgba(15,23,42,.95);border-color:#334866}.agent-viewport[data-scene="prison"] .agent-roster>summary span{background:#1e293b;color:#a5b4fc}.agent-viewport[data-scene="prison"] .agent-roster button:hover,.agent-viewport[data-scene="prison"] .agent-roster button:focus-visible{background:#1e293b}.agent-viewport[data-scene="prison"] .agent-roster-project span,.agent-viewport[data-scene="prison"] .agent-roster small,.agent-viewport[data-scene="prison"] .agent-roster b,.agent-viewport[data-scene="prison"] .agent-roster-note{color:#94a3b8}
+.agent-viewport[data-scene="graph"] .agent-roster{display:none}:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster{color:#e2e8f0}:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster>summary,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-panel{background:rgba(15,23,42,.95);border-color:#334866}:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster>summary span{background:#1e293b;color:#a5b4fc}:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster button:hover,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster button:focus-visible{background:#1e293b}:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-project span,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster small,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster b,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-roster-note{color:#94a3b8}
 @media(max-width:600px){.agent-roster{right:9px}.agent-roster-panel{width:min(280px,calc(100vw - 38px))}}
 .agent-display-controls{position:absolute;right:12px;bottom:52px;z-index:10;color:var(--ink);font-size:11px}
 .agent-display-controls>summary{cursor:pointer;list-style:none;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.95);box-shadow:0 4px 14px rgba(15,23,42,.08)}
@@ -16,7 +55,7 @@
 .agent-display-panel label{display:grid;grid-template-columns:70px 1fr;align-items:center;gap:10px;font-size:11px;margin-bottom:10px}.agent-display-panel select{width:100%;min-width:0;font-size:11px;padding:7px}
 .agent-display-panel p{font-size:10px;line-height:1.7;margin:6px 0 0;color:var(--muted)}
 .agent-viewport[data-scene="graph"] .agent-display-controls{display:none}
-.agent-viewport[data-scene="prison"] .agent-display-controls{color:#e2e8f0}.agent-viewport[data-scene="prison"] .agent-display-controls>summary,.agent-viewport[data-scene="prison"] .agent-display-panel{background:rgba(15,23,42,.95);border-color:#334866}.agent-viewport[data-scene="prison"] .agent-display-panel select{background:#17223a;color:#e2e8f0;border-color:#334866}.agent-viewport[data-scene="prison"] .agent-display-panel p{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-display-controls{color:#e2e8f0}:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-display-controls>summary,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-display-panel{background:rgba(15,23,42,.95);border-color:#334866}:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-display-panel select{background:#17223a;color:#e2e8f0;border-color:#334866}:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-display-panel p{color:#94a3b8}
 .agent-3d-labels .agent-3d-project.agent-project-region{pointer-events:auto;cursor:pointer;text-align:left;transition:box-shadow .15s}.agent-3d-project:hover,.agent-3d-project:focus-visible{box-shadow:0 0 0 2px #6366f1;outline:0}
 @media(max-width:600px){.agent-display-controls{bottom:49px;right:9px}.agent-display-panel{width:min(242px,calc(100vw - 38px))}.agent-display-panel select{min-height:34px}}
 .agent-scene-switch{display:flex;align-items:center;padding:3px;gap:2px;background:var(--surface-soft);border-radius:8px;flex-shrink:0}
@@ -82,33 +121,38 @@
 .agent-relation-link span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .agent-relation-link em{font-style:normal;margin-left:auto}
 .agent-relation-link:hover{border-color:currentColor}
-.agent-viewport[data-scene="prison"]{background:#0b1120;background-image:none;--cell-ink:#e2e8f0;--cell-muted:#94a3b8}
-.agent-viewport[data-scene="prison"] .agent-controls{background:rgba(15,23,42,.92);border-color:#334866;box-shadow:0 4px 16px rgba(0,0,0,.35);color:var(--cell-muted)}
-.agent-viewport[data-scene="prison"] .agent-controls select,.agent-viewport[data-scene="prison"] .agent-controls input{background-color:#17223a;color:var(--cell-ink);border-color:#334866;transition:border-color .16s,box-shadow .16s;color-scheme:dark}
-.agent-viewport[data-scene="prison"] .agent-controls input::placeholder{color:#94a3b8}
-.agent-viewport[data-scene="prison"] .agent-controls .text-button{color:#a5b4fc}
-.agent-viewport[data-scene="prison"] .agent-scene-switch{background:#0f172a}
-.agent-viewport[data-scene="prison"] .agent-scene-switch button{color:#94a3b8}
-.agent-viewport[data-scene="prison"] .agent-scene-switch button[aria-pressed="true"]{color:#f8fafc;background:#312e81;box-shadow:0 1px 4px rgba(0,0,0,.4)}
-.agent-viewport[data-scene="prison"] .agent-3d-heading{color:#cbd5e1;text-shadow:0 1px 1px rgba(0,0,0,.6)}
-.agent-viewport[data-scene="prison"] .agent-3d-heading span{color:#94a3b8}
-.agent-viewport[data-scene="prison"] .agent-3d-person.agent-node{background:rgba(15,23,42,.92);box-shadow:0 2px 6px rgba(0,0,0,.3)}
-.agent-viewport[data-scene="prison"] .agent-3d-person .agent-node-select{color:#e2e8f0}
-.agent-viewport[data-scene="prison"] .agent-3d-person.agent-node:hover,.agent-viewport[data-scene="prison"] .agent-3d-person.agent-node.selected{background:#1e293b;box-shadow:0 0 0 1px rgba(129,140,248,.6),0 3px 10px rgba(0,0,0,.4)}
-.agent-viewport[data-scene="prison"] .agent-role-tag{color:#cbd5e1;background:#334155}
-.agent-viewport[data-scene="prison"] .agent-3d-person.subagent .agent-role-tag{color:#bae6fd;background:#0c4a6e}
-.agent-viewport[data-scene="prison"] .agent-3d-branch{color:#94a3b8;border-color:#334155}
-.agent-viewport[data-scene="prison"] .agent-3d-project{background:rgba(15,23,42,.96);border-color:#475569;border-left-color:#818cf8}
-.agent-viewport[data-scene="prison"] .agent-3d-project .agent-project-caption{color:#a5b4fc}
-.agent-viewport[data-scene="prison"] .agent-3d-project strong{color:#f8fafc}
-.agent-viewport[data-scene="prison"] .agent-3d-project small{color:#94a3b8}
-.agent-viewport[data-scene="prison"] .agent-3d-tooltip,.agent-viewport[data-scene="prison"] .agent-3d-trace{background:rgba(15,23,42,.96);border-color:#334866;box-shadow:0 6px 24px rgba(0,0,0,.4);color:#e2e8f0}
-.agent-viewport[data-scene="prison"] .agent-3d-tooltip strong{color:#f8fafc}
-.agent-viewport[data-scene="prison"] .agent-3d-tooltip span,.agent-viewport[data-scene="prison"] .agent-3d-tooltip small{color:#94a3b8}
-.agent-viewport[data-scene="prison"] .agent-zoom,.agent-viewport[data-scene="prison"] .agent-legend>summary{background:rgba(15,23,42,.92);border-color:#334866;box-shadow:0 2px 8px rgba(0,0,0,.3);color:#cbd5e1}
-.agent-viewport[data-scene="prison"] .agent-zoom button{color:#e2e8f0}
-.agent-viewport[data-scene="prison"] .agent-zoom button:hover{background:#1e293b}
-.agent-viewport[data-scene="prison"] .agent-canvas-footer>span{color:#94a3b8;background:rgba(15,23,42,.8)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]){background:#090e1c;background-image:none;--cell-ink:#e2e8f0;--cell-muted:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-controls{background:rgba(15,23,42,.92);border-color:#334866;box-shadow:0 4px 16px rgba(0,0,0,.35);color:var(--cell-muted)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-controls select,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-controls input{background-color:#17223a;color:var(--cell-ink);border-color:#334866;transition:border-color .16s,box-shadow .16s;color-scheme:dark}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-controls input::placeholder{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-controls .text-button{color:#a5b4fc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-scene-switch{background:#0f172a}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-scene-switch button{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-scene-switch button[aria-pressed="true"]{color:#f8fafc;background:#312e81;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-heading{color:#cbd5e1;text-shadow:0 1px 1px rgba(0,0,0,.6)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-heading span{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person.agent-node{background:rgba(15,23,42,.92);box-shadow:0 2px 6px rgba(0,0,0,.3)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person .agent-node-select{color:#e2e8f0}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person.agent-node:hover,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person.agent-node.selected{background:#1e293b;box-shadow:0 0 0 1px rgba(129,140,248,.6),0 3px 10px rgba(0,0,0,.4)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-role-tag{color:#cbd5e1;background:#334155}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person.subagent .agent-role-tag{color:#bae6fd;background:#0c4a6e}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-branch{color:#94a3b8;border-color:#334155}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-project{background:rgba(15,23,42,.96);border-color:#475569;border-left-color:#818cf8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-project .agent-project-caption{color:#a5b4fc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-project strong{color:#f8fafc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-project small{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-tooltip,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-trace{background:rgba(15,23,42,.96);border-color:#334866;box-shadow:0 6px 24px rgba(0,0,0,.4);color:#e2e8f0}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-tooltip strong{color:#f8fafc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-tooltip span,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-tooltip small{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-zoom,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-legend>summary{background:rgba(15,23,42,.92);border-color:#334866;box-shadow:0 2px 8px rgba(0,0,0,.3);color:#cbd5e1}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-zoom button{color:#e2e8f0}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-zoom button:hover{background:#1e293b}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-canvas-footer>span{color:#94a3b8;background:rgba(15,23,42,.8)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-link-key i.native,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-trace i.native{background:#818cf8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-link-key i.business,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-trace i.business{background:#fbbf24}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-link-key i.inactive{border-color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-label-leaders line{stroke:#a5b4fc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-label-leaders circle{fill:#a5b4fc}
 /* Identity is available on inspection, not as a wall of meaningless ID suffixes. */
 .agent-3d-person.agent-node{translate:-50% -100%;opacity:0;max-width:230px;min-height:22px;z-index:4}
 .agent-3d-person.agent-node:not([data-bubble="none"]),.agent-3d-person.agent-node.inspected,.agent-3d-person.agent-node:hover,.agent-3d-person.agent-node:focus-within{opacity:1}
@@ -145,21 +189,21 @@
 .agent-3d-person .agent-work-indicator i:nth-child(3){animation-delay:.32s}
 @keyframes agent-work-dot{0%,70%,100%{opacity:.4;translate:0 0}35%{opacity:1;translate:0 -2px}}
 .agent-3d-person.agent-node:not([data-bubble="none"]).relation-dim:not(.inspected){opacity:.38}
-.agent-viewport[data-scene="prison"] .agent-3d-person.agent-node[data-bubble="working"]{background:#172038;border-color:#818cf8;border-left-color:#818cf8;box-shadow:0 0 0 3px rgba(99,102,241,.2),0 5px 18px rgba(0,0,0,.4)}
-.agent-viewport[data-scene="prison"] .agent-3d-person .agent-bubble-project{color:#a5b4fc}
-.agent-viewport[data-scene="prison"] .agent-3d-person[data-bubble="working"] .agent-node-select{color:#f1f5f9}
-.agent-viewport[data-scene="prison"] .agent-3d-person[data-bubble="working"] .agent-role-tag{color:#c7d2fe;background:#312e81}
-.agent-viewport[data-scene="prison"] .agent-3d-person[data-bubble="working"] .agent-bubble-activity{color:#94a3b8}
-.agent-viewport[data-scene="prison"] .agent-3d-person.agent-node[data-bubble="waiting"]{background:#3b3222f5;border-left-color:#fbbf24}
-.agent-viewport[data-scene="prison"] .agent-3d-person[data-bubble="waiting"] .agent-bubble-status{color:#fde68a}
-.agent-viewport[data-scene="prison"] .agent-3d-person.agent-node[data-bubble="failed"]{background:#451a1af2;border-left-color:#f87171}
-.agent-viewport[data-scene="prison"] .agent-3d-person[data-bubble="failed"] .agent-bubble-status{color:#fecaca}
-.agent-viewport[data-scene="prison"] .agent-3d-person.agent-node[data-bubble="recorded"]{background:#1e293bf0;border-color:#475569;border-left-color:#64748b}
-.agent-viewport[data-scene="prison"] .agent-3d-person[data-bubble="recorded"] .agent-bubble-status,.agent-viewport[data-scene="prison"] .agent-3d-person[data-bubble="recorded"] .agent-bubble-activity{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person.agent-node[data-bubble="working"]{background:#172038;border-color:#818cf8;border-left-color:#818cf8;box-shadow:0 0 0 3px rgba(99,102,241,.2),0 5px 18px rgba(0,0,0,.4)}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person .agent-bubble-project{color:#a5b4fc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person[data-bubble="working"] .agent-node-select{color:#f1f5f9}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person[data-bubble="working"] .agent-role-tag{color:#c7d2fe;background:#312e81}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person[data-bubble="working"] .agent-bubble-activity{color:#94a3b8}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person.agent-node[data-bubble="waiting"]{background:#3b3222f5;border-left-color:#fbbf24}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person[data-bubble="waiting"] .agent-bubble-status{color:#fde68a}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person.agent-node[data-bubble="failed"]{background:#451a1af2;border-left-color:#f87171}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person[data-bubble="failed"] .agent-bubble-status{color:#fecaca}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person.agent-node[data-bubble="recorded"]{background:#1e293bf0;border-color:#475569;border-left-color:#64748b}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person[data-bubble="recorded"] .agent-bubble-status,:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-3d-person[data-bubble="recorded"] .agent-bubble-activity{color:#94a3b8}
 .agent-zoom #agent-locate-working{font-size:9px;width:auto;padding-inline:8px;white-space:nowrap;border-left:1px solid var(--line);color:var(--accent);font-weight:600}
 .agent-zoom #agent-locate-working:disabled{color:#94a3b8;cursor:default}
-.agent-viewport[data-scene="prison"] .agent-zoom #agent-locate-working{border-color:#334866;color:#a5b4fc}
-.agent-viewport[data-scene="prison"] .agent-zoom #agent-locate-working:disabled{color:#64748b}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-zoom #agent-locate-working{border-color:#334866;color:#a5b4fc}
+:is(.agent-viewport[data-scene="prison"],.agent-viewport[data-scene="office"][data-office-theme="night"]) .agent-zoom #agent-locate-working:disabled{color:#64748b}
 @media(max-width:600px){.agent-3d-person[data-bubble="working"][data-bubble-size="full"] .agent-node-select,.agent-3d-person[data-bubble="recorded"][data-bubble-size="full"] .agent-node-select{width:156px;max-width:156px;padding:6px 8px}.agent-3d-person[data-bubble-size="full"][data-status="working"] .agent-bubble-task{font-size:10px}.agent-zoom #agent-locate-working{font-size:8px;padding-inline:6px}.agent-3d-person .agent-node-select .agent-person-title{max-width:140px}.agent-3d-person[data-status="working"][data-bubble-size="full"].inspected .agent-person-title{max-width:61px}.agent-3d-person[data-status="working"] .agent-bubble-project{max-width:53px!important}.agent-zoom button{padding-inline:6px}.agent-zoom #agent-fit{padding-inline:7px}.agent-zoom span{min-width:28px}.agent-legend>summary{padding-inline:6px;font-size:8px}}
 @media(max-width:1000px){.agent-3d-trace{bottom:106px;max-width:calc(100% - 32px)}.agent-workspace.has-detail .agent-3d-trace{max-width:calc(100% - 32px);bottom:58px}.agent-3d-link-key{gap:8px}}
 @media(max-width:760px){.agent-scene-switch{width:100%;justify-content:center}.agent-scene-switch button{flex:1;justify-content:center}.agent-3d-heading{left:12px;bottom:48px}.agent-3d-heading span{font-size:9px}.agent-3d-person .agent-node-select{font-size:9px;max-width:90px}.agent-3d-project strong{font-size:10px}}

@@ -192,36 +192,40 @@ def build(species, render=True):
     base = [skin, ellipsoid('Neck',(0,1.35,-.425),(.073,.12,.071),fur)]
     detail, eyes, pupils = [], [], []
     if cow:
-        base.append(ellipsoid('CowHead',(0,1.595,-.435),(.217,.23,.19),fur))
-        detail.append(ellipsoid('CowMuzzle',(0,1.465,-.246),(.177,.103,.115),muzzle))
-        # Large face markings follow the surface; visible in both LODs.
-        for s in (-1,1):
-            base.append(ellipsoid('CowEar',(s*.265,1.68,-.445),(.128,.058,.063),fur,tilt=s*.3))
-            detail.append(ellipsoid('CowEarInner',(s*.276,1.68,-.393),(.083,.035,.018),inner,tilt=s*.3))
-            detail.append(tube('CowHorn',[(s*.15,1.755,-.467),(s*.194,1.816,-.467),(s*.197,1.886,-.453),(s*.172,1.931,-.429)],[.044,.036,.022,.002],horn))
-            eyes.append(ellipsoid('CowEye',(s*.108,1.653,-.265),(.045,.047,.019),white))
-            pupils.append(ellipsoid('CowPupil',(s*.104,1.652,-.246),(.022,.027,.009),pupil))
-            pupils.append(ellipsoid('CowGlint',(s*.104-.006,1.664,-.238),(.007,.009,.004),white,16,10))
-            detail.append(ellipsoid('CowNostril',(s*.082,1.49,-.139),(.026,.016,.007),ink))
-            detail.append(tube('CowBrow',[(s*.06,1.714,-.27),(s*.10,1.727,-.282),(s*.147,1.707,-.294)],[.009,.013,.007],ink))
-        detail.append(tube('CowSmile',[(-.073,1.426,-.149),(0,1.418,-.132),(.073,1.426,-.149)],[.004,.005,.004],muzzle))
-    else:
-        base.extend([ellipsoid('HorseCranium',(0,1.664,-.42),(.163,.229,.181),fur),
-                     ellipsoid('HorseNoseBridge',(0,1.514,-.257),(.125,.172,.195),fur)])
-        detail.append(ellipsoid('HorseMuzzle',(0,1.415,-.112),(.133,.089,.115),muzzle))
-        for s in (-1,1):
-            base.append(ellipsoid('HorseEar',(s*.112,1.906,-.424),(.055,.112,.049),fur,tilt=s*.19))
-            detail.append(ellipsoid('HorseEarInner',(s*.112,1.91,-.382),(.031,.073,.016),inner,tilt=s*.19))
-            eyes.append(ellipsoid('HorseEye',(s*.128,1.684,-.287),(.04,.046,.028),white))
-            pupils.append(ellipsoid('HorsePupil',(s*.127,1.679,-.26),(.021,.029,.009),pupil))
-            pupils.append(ellipsoid('HorseGlint',(s*.127-.005,1.691,-.252),(.006,.009,.003),white,16,10))
-            detail.append(ellipsoid('HorseNostril',(s*.077,1.435,-.006),(.022,.015,.007),ink))
-            detail.append(tube('HorseBrow',[(s*.097,1.738,-.29),(s*.135,1.74,-.286),(s*.163,1.715,-.309)],[.008,.012,.006],ink))
-        # A swept forelock and continuous dark mane make the profile legible.
-        for i in range(5):
-            detail.append(ellipsoid('HorseMane',(0,1.48+i*.081,-.588),(.074,.072,.063),ink))
+        base.append(ellipsoid('CowHead',(0,1.605,-.432),(.224,.234,.198),fur))
+        detail.append(ellipsoid('CowMuzzle',(0,1.472,-.238),(.184,.108,.118),muzzle))
+        # Cute sculpted dark forelock tuft between horns for richer designer silhouette.
         for i in range(3):
-            detail.append(ellipsoid('HorseForelock',(-.061+i*.048,1.82-i*.018,-.323),(.06,.11,.052),ink,tilt=-.45))
+            detail.append(ellipsoid('CowTuft',(-.035+i*.035,1.815-abs(i-1)*.012,-.365),(.034,.044,.034),ink,tilt=-.25))
+        for s in (-1,1):
+            base.append(ellipsoid('CowEar',(s*.272,1.688,-.440),(.132,.062,.065),fur,tilt=s*.34))
+            detail.append(ellipsoid('CowEarInner',(s*.282,1.688,-.388),(.086,.038,.019),inner,tilt=s*.34))
+            detail.append(tube('CowHorn',[(s*.152,1.765,-.462),(s*.198,1.828,-.460),(s*.200,1.898,-.442),(s*.170,1.942,-.416)],[.046,.038,.024,.003],horn))
+            eyes.append(ellipsoid('CowEye',(s*.110,1.662,-.258),(.048,.052,.020),white))
+            pupils.append(ellipsoid('CowPupil',(s*.106,1.661,-.239),(.025,.031,.010),pupil))
+            pupils.append(ellipsoid('CowGlint',(s*.106-.008,1.675,-.230),(.0085,.010,.0045),white,16,10))
+            pupils.append(ellipsoid('CowGlintSmall',(s*.106+.008,1.651,-.231),(.0042,.0048,.003),white,12,8))
+            detail.append(ellipsoid('CowNostril',(s*.084,1.498,-.129),(.027,.017,.008),ink))
+            detail.append(tube('CowBrow',[(s*.060,1.724,-.264),(s*.102,1.738,-.276),(s*.150,1.716,-.290)],[.010,.014,.008],ink))
+        detail.append(tube('CowSmile',[(-.078,1.436,-.142),(0,1.422,-.124),(.078,1.436,-.142)],[.005,.006,.005],ink))
+    else:
+        base.extend([ellipsoid('HorseCranium',(0,1.672,-.418),(.172,.234,.186),fur),
+                     ellipsoid('HorseNoseBridge',(0,1.522,-.254),(.128,.174,.198),fur)])
+        detail.append(ellipsoid('HorseMuzzle',(0,1.422,-.108),(.138,.092,.118),muzzle))
+        for s in (-1,1):
+            base.append(ellipsoid('HorseEar',(s*.115,1.918,-.420),(.058,.118,.052),fur,tilt=s*.22))
+            detail.append(ellipsoid('HorseEarInner',(s*.115,1.922,-.376),(.033,.076,.017),inner,tilt=s*.22))
+            eyes.append(ellipsoid('HorseEye',(s*.132,1.692,-.282),(.044,.050,.030),white))
+            pupils.append(ellipsoid('HorsePupil',(s*.131,1.688,-.254),(.024,.032,.010),pupil))
+            pupils.append(ellipsoid('HorseGlint',(s*.131-.006,1.701,-.245),(.0075,.010,.0035),white,16,10))
+            pupils.append(ellipsoid('HorseGlintSmall',(s*.131+.007,1.678,-.246),(.0038,.0042,.0025),white,12,8))
+            detail.append(ellipsoid('HorseNostril',(s*.062,1.438,-.018),(.019,.014,.009),ink))
+            detail.append(tube('HorseBrow',[(s*.098,1.748,-.286),(s*.138,1.750,-.282),(s*.168,1.724,-.306)],[.009,.013,.007],ink))
+        # Rich sculpted flowing mane + swept stylish studio forelock.
+        for i in range(6):
+            detail.append(ellipsoid('HorseMane',(0,1.46+i*.074,-.594),(.078,.076,.068),ink))
+        for i in range(4):
+            detail.append(ellipsoid('HorseForelock',(-.070+i*.044,1.832-i*.014,-.318),(.060,.114,.054),ink,tilt=-.48))
     # Weld the anatomical volumes into one continuous head/neck silhouette.
     head=join(base[1:],'SM_AnimalHead')
     bpy.context.view_layer.objects.active=head

@@ -127,15 +127,20 @@
               <div class="agent-3d" id="agent-3d" hidden>
                 <svg class="agent-label-leaders" id="agent-label-leaders" aria-hidden="true"></svg>
                 <div class="agent-3d-labels" id="agent-3d-labels"></div>
+                <div class="agent-3d-quickbar" id="agent-3d-quickbar">
+                  <div class="agent-3d-mood-switch" id="agent-3d-mood-switch" role="group" aria-label="3D 办公室主题"><button type="button" data-office-theme="day" aria-pressed="true" title="日间工作室">☀ 日间</button><button type="button" data-office-theme="night" aria-pressed="false" title="暗夜赛博">☾ 暗夜</button></div>
+                  <div class="agent-3d-tool-strip" id="agent-3d-tool-strip" role="group" aria-label="按工具快速筛选"></div>
+                </div>
                 <div class="agent-3d-heading" id="agent-3d-heading"></div>
                 <div class="agent-3d-trace" id="agent-3d-trace" hidden aria-live="polite"></div>
                 <div class="agent-3d-tooltip" id="agent-3d-tooltip" hidden role="tooltip"></div>
                 <div class="agent-3d-error" id="agent-3d-error" hidden><strong>三维场景暂不可用</strong><p>当前浏览器没有可用的 WebGL2，或图形上下文暂时丢失。原关系图与任务详情仍可使用。</p><button id="agent-fallback-graph">打开关系图</button></div>
               </div>
               <div class="agent-empty" id="agent-empty" hidden></div>
-              <details class="agent-roster" id="agent-roster"><summary>项目导航 <span id="agent-roster-count">0</span></summary><div class="agent-roster-panel" id="agent-roster-panel"><div class="agent-roster-tools"><input id="agent-roster-search" type="search" aria-label="搜索项目、员工或任务" placeholder="搜索项目、员工或任务"><div role="group" aria-label="导航列表范围"><button data-roster-scope="all" aria-pressed="true">全部员工</button><button data-roster-scope="working" aria-pressed="false">正在执行</button><button data-roster-scope="attention" aria-pressed="false">需要关注</button></div></div><div id="agent-roster-list"></div></div></details>
+              <details class="agent-roster" id="agent-roster"><summary>项目导航 <span id="agent-roster-count">0</span></summary><div class="agent-roster-panel" id="agent-roster-panel"><div class="agent-roster-tools"><div class="agent-roster-search-row"><input id="agent-roster-search" type="search" aria-label="搜索项目、员工或任务" placeholder="搜索项目、员工或任务"><button type="button" class="agent-roster-pin" id="agent-roster-pin" aria-pressed="false" title="保持展开" aria-label="保持展开">📌</button></div><div class="agent-roster-scopes" role="group" aria-label="导航列表范围"><button data-roster-scope="all" aria-pressed="true">全部员工</button><button data-roster-scope="working" aria-pressed="false">正在执行</button><button data-roster-scope="attention" aria-pressed="false">需要关注</button></div><div class="agent-roster-tool-pills" id="agent-roster-tool-pills" role="group" aria-label="按工具筛选导航"></div></div><div id="agent-roster-list"></div></div></details>
               <details class="agent-display-controls" id="agent-display-controls"><summary>显示设置</summary><div class="agent-display-panel">
                 <label>视角<select id="agent-camera" aria-label="画布视角"><option value="iso">等距总览</option><option value="top">俯视布局</option><option value="desk">工位近景</option></select></label>
+                <label>灯光主题<select id="agent-office-theme" aria-label="3D 办公室主题"><option value="day">日间工作室</option><option value="night">暗夜赛博</option></select></label>
                 <label>任务标注<select id="agent-label-mode" aria-label="任务标注"><option value="auto">自动疏密</option><option value="quiet">仅检查时</option><option value="detailed">更多任务</option></select></label>
                 <label>关系显示<select id="agent-link-mode" aria-label="关系显示"><option value="active">活动分支</option><option value="all">全部关系</option><option value="inspect">检查时显示</option></select></label>
                 <p>实线流光表示下游 Agent 正在执行；非执行关系在检查时显示为虚线。</p>

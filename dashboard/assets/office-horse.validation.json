@@ -9,14 +9,14 @@
   "objects": [
     {
       "name": "SM_Employee_Shirt_LOD0",
-      "triangles": 7998,
+      "triangles": 7800,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Trousers_LOD0",
-      "triangles": 6500,
+      "triangles": 6300,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
@@ -30,7 +30,7 @@
     },
     {
       "name": "SM_Employee_Trim_LOD0",
-      "triangles": 1400,
+      "triangles": 1600,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 2
@@ -72,14 +72,14 @@
     },
     {
       "name": "SM_Employee_Shirt_LOD1",
-      "triangles": 2398,
+      "triangles": 2340,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
     },
     {
       "name": "SM_Employee_Trousers_LOD1",
-      "triangles": 1950,
+      "triangles": 1890,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 1
@@ -93,7 +93,7 @@
     },
     {
       "name": "SM_Employee_Trim_LOD1",
-      "triangles": 420,
+      "triangles": 480,
       "uv_layers": 1,
       "nonmanifold_edges": 0,
       "materials": 2
@@ -134,6 +134,6 @@
       "materials": 1
     }
   ],
-  "character_lod0_triangles": 35382,
-  "character_lod1_triangles": 10612
+  "character_lod0_triangles": 35184,
+  "character_lod1_triangles": 10554
 }
