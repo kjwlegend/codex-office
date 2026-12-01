@@ -15,6 +15,7 @@
   const liveOrigin = ['http:','https:'].includes(location.protocol) && ['127.0.0.1','localhost'].includes(location.hostname);
   let graph = bridge.report.agent_graph || {nodes:[],edges:[],projects:[],warnings:['当前快照没有 Agent 数据，请重新生成报表。']};
   let scope = bridge.scope(), connected = false, failed = false, paused = false, fetching = false, timer;
+  let lastEtag = '', eventSource = null, streamMode = 'poll', fallbackTicks = 0;
   let selected = '', bounds = {width:1,height:1}, positions = new Map(), costs = new Map(), included = new Set();
   let hasFit = false, needsFit = true, lastTopology = '', transform = {x:24,y:24,scale:1};
   let collapsed = new Set(), observerWindow = 'current', observerState = '', search = '', showCollaboration = false, focusedCanvas = false;
@@ -268,7 +269,8 @@
     const nodes=observedNodes(),{pool,wanted,byId}=chooseNodes(nodes),children=childrenMap(pool),related=relatedIds(nodes);
     if(selected&&!byId.has(selected))selected='';
     $('agent-summary').innerHTML=[[ui('项目'),new Set(pool.map(n=>n.project_id)).size],[ui('会话'),pool.filter(n=>n.kind==='session').length],[ui('活动'),pool.filter(n=>active.has(n.status)).length],[ui('待确认 / 失败'),pool.filter(n=>['unknown','failed'].includes(n.status)).length]].map(([label,value])=>`<div class="agent-summary-item"><span>${label}</span><b>${number(value)}</b></div>`).join('');
-    $('agent-connection-label').textContent=connected?(paused?ui('已暂停自动观察'):ui('本地观察 · ')+(graph.refresh_seconds||5)+ui(' 秒更新')):failed?ui('连接中断 · 保留最后观察'):ui('离线观察快照');
+    const pollSec=graph.recommended_poll_seconds||graph.refresh_seconds||5;
+    $('agent-connection-label').textContent=connected?(paused?ui('已暂停自动观察'):streamMode==='sse'?ui('本地观察 · 实时推送'):ui('本地观察 · ')+pollSec+ui(' 秒更新')):failed?ui('连接中断 · 保留最后观察'):ui('离线观察快照');
     $('agent-observed-at').textContent=graph.observed_at?ui('观察于 ')+new Date(graph.observed_at).toLocaleTimeString(i18n.locale,{hour12:false}):'';
     $('agent-pause').disabled=!connected;
     $('agent-pause').textContent=paused?ui('继续更新'):ui('暂停更新');$('agent-pause').setAttribute('aria-pressed',String(paused));
@@ -482,17 +484,124 @@
     [...panel.querySelectorAll('details')].forEach((d,i)=>{if(openDetails[i])d.open=true;});
     panel.scrollTop=scroll;
   }
-  async function refresh() {
+  function canObserveLive() {
+    return liveOrigin && !paused && scope.page === 'agents' && !document.hidden;
+  }
+  function stopLive() {
     clearTimeout(timer);
-    if(!liveOrigin||fetching||paused||scope.page!=='agents'||document.hidden)return;
-    fetching=true;
+    timer = null;
+    if (eventSource) {
+      try { eventSource.close(); } catch (_) {}
+      eventSource = null;
+    }
+    if (streamMode === 'sse') streamMode = 'poll';
+  }
+  function applyGraphData(data, etag) {
+    if (!Array.isArray(data.nodes) || !Array.isArray(data.edges)) return false;
+    if (etag) lastEtag = String(etag).replace(/^W\//, '').replace(/^"|"$/g, '');
+    graph = data; connected = true; failed = false;
+    bridge.registerGraph(graph); updateCosts(); renderGraph();
+    return true;
+  }
+  function handleUnchangedTick(observedAt, recommendedPoll) {
+    const prevConnected = connected;
+    connected = true; failed = false;
+    if (observedAt) graph.observed_at = observedAt;
+    if (recommendedPoll) graph.recommended_poll_seconds = Number(recommendedPoll) || graph.recommended_poll_seconds;
+    if ($('agent-observed-at') && graph.observed_at) {
+      $('agent-observed-at').textContent = ui('观察于 ') + new Date(graph.observed_at).toLocaleTimeString(i18n.locale, {hour12:false});
+    }
+    const now = Date.now() / 1000;
+    const expiredActive = (graph.nodes || []).some(n => active.has(n.status) && now - n.last_activity_at > 300);
+    if (!prevConnected || expiredActive) renderGraph();
+  }
+  function schedulePoll() {
+    clearTimeout(timer);
+    if (!canObserveLive() || eventSource) return;
+    const waitSeconds = Math.max(2, Number(graph.recommended_poll_seconds || graph.refresh_seconds || 5));
+    timer = setTimeout(() => {
+      if (!canObserveLive()) return;
+      if (typeof EventSource !== 'undefined' && fallbackTicks >= 3) {
+        fallbackTicks = 0;
+        connectStream();
+        return;
+      }
+      refresh(false);
+    }, waitSeconds * 1000);
+  }
+  function connectStream() {
+    if (!canObserveLive()) return;
+    if (typeof EventSource === 'undefined') { refresh(false); return; }
+    if (eventSource) return;
+    clearTimeout(timer);
+    const qs = lastEtag ? ('?etag=' + encodeURIComponent(lastEtag)) : '';
     try {
-      const response=await fetch('/api/agents',{cache:'no-store',signal:AbortSignal.timeout(15000)});
-      if(!response.ok)throw new Error(ui('本地服务不可用'));
-      const data=await response.json();if(!Array.isArray(data.nodes)||!Array.isArray(data.edges))throw new Error(ui('无效的观察数据'));
-      graph=data;connected=true;failed=false;bridge.registerGraph(graph);updateCosts();renderGraph();
-    } catch(_) {failed=failed||connected;connected=false;renderGraph();}
-    finally {fetching=false;if(scope.page==='agents'&&!paused&&!document.hidden)timer=setTimeout(refresh,(graph.refresh_seconds||5)*1000);}
+      const es = new EventSource('/api/agents/stream' + qs);
+      eventSource = es;
+      streamMode = 'sse';
+      es.addEventListener('snapshot', ev => {
+        if (eventSource !== es) return;
+        try {
+          const data = JSON.parse(ev.data);
+          fallbackTicks = 0;
+          applyGraphData(data, ev.lastEventId || '');
+        } catch (_) {}
+      });
+      es.addEventListener('heartbeat', ev => {
+        if (eventSource !== es) return;
+        try {
+          const hb = JSON.parse(ev.data || '{}');
+          fallbackTicks = 0;
+          handleUnchangedTick(hb.observed_at, hb.recommended_poll_seconds);
+        } catch (_) {}
+      });
+      es.onerror = () => {
+        if (eventSource !== es) return;
+        try { es.close(); } catch (_) {}
+        eventSource = null;
+        streamMode = 'poll';
+        fallbackTicks += 1;
+        if (canObserveLive()) refresh(false);
+      };
+    } catch (_) {
+      eventSource = null;
+      streamMode = 'poll';
+      refresh(false);
+    }
+  }
+  async function refresh(force = false) {
+    clearTimeout(timer);
+    if (!canObserveLive() || fetching) return;
+    fetching = true;
+    try {
+      const headers = (!force && lastEtag) ? {'If-None-Match': '"' + lastEtag + '"'} : {};
+      const response = await fetch(force ? '/api/agents?force=1' : '/api/agents', {
+        cache: 'no-store',
+        headers,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (response.status === 304) {
+        fallbackTicks += 1;
+        handleUnchangedTick(response.headers.get('X-Observed-At'), response.headers.get('X-Recommended-Poll-Seconds'));
+      } else {
+        if (!response.ok) throw new Error(ui('本地服务不可用'));
+        const data = await response.json();
+        if (!applyGraphData(data, response.headers.get('ETag'))) throw new Error(ui('无效的观察数据'));
+        fallbackTicks += 1;
+      }
+    } catch (_) { failed = failed || connected; connected = false; renderGraph(); }
+    finally {
+      fetching = false;
+      if (canObserveLive() && !eventSource) {
+        if (force && typeof EventSource !== 'undefined') connectStream();
+        else schedulePoll();
+      }
+    }
+  }
+  function startLive() {
+    if (!canObserveLive()) { stopLive(); return; }
+    if (typeof EventSource !== 'undefined') connectStream();
+    else refresh(false);
   }
   async function saveHierarchy(automatic) {
     const message=$('agent-hierarchy-message');if(!message||!connected)return;
@@ -570,8 +679,8 @@
       selected='';needsFit=true;savePreferences();renderGraph();
     }
     else if(target.id==='agent-focus'){setFocus(!focusedCanvas);renderGraph();}
-    else if(target.id==='agent-pause'){paused=!paused;clearTimeout(timer);renderGraph();if(!paused)refresh();}
-    else if(target.id==='agent-refresh'){if(!liveOrigin){location.reload();return;}paused=false;refresh();}
+    else if(target.id==='agent-pause'){paused=!paused;if(paused)stopLive();renderGraph();if(!paused)startLive();}
+    else if(target.id==='agent-refresh'){if(!liveOrigin){location.reload();return;}paused=false;refresh(true);}
     else if(target.id==='agent-show-recent'){observerWindow='recent';$('agent-window').value=observerWindow;observerState='';$('agent-state').value='';needsFit=true;savePreferences();renderGraph();}
     else if(target.id==='agent-auto-parent'){saveHierarchy(true);}
   });
@@ -616,9 +725,10 @@
     const previous=scope;
     scope=event.detail;if(scope.page!=='agents')setSpacePan(false);updateCosts();
     if(previous.tool!==scope.tool||previous.project!==scope.project||previous.model!==scope.model||previous.page!==scope.page)needsFit=true;
-    if(scope.page==='agents'){renderGraph();refresh();}else{clearTimeout(timer);office?.setVisible(false);pixelOffice?.setVisible(false);if(focusedCanvas)setFocus(false);}
+    if(scope.page==='agents'){renderGraph();startLive();}else{stopLive();office?.setVisible(false);pixelOffice?.setVisible(false);if(focusedCanvas)setFocus(false);}
   });
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else refresh();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopLive();else startLive();});
+  window.addEventListener('pagehide',()=>stopLive());
   window.addEventListener('resize',()=>{if(scope.page==='agents'){needsFit=true;renderGraph();}});
-  updateCosts();renderGraph();refresh();
+  updateCosts();renderGraph();startLive();
 })();

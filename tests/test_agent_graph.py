@@ -218,6 +218,197 @@ class AgentGraphTests(unittest.TestCase):
         self.assertIn("循环", result["error"])
         self.assertEqual(HierarchyStore(self.hierarchy).read(), before)
 
+    def test_unchanged_databases_skip_reopening_sqlite_but_still_expire_freshness(self):
+        self.thread("a")
+        turn = self.turn("a", status="inProgress", age=5)
+        self.item("a", turn, "commandExecution", {"status": "inProgress"}, age=5)
+        first = self.collector.snapshot(self.now)
+        self.assertEqual(first["nodes"][0]["status"], "working")
+
+        with patch("agent_graph.read_db", side_effect=AssertionError("should not reopen unchanged sqlite")):
+            second = self.collector.snapshot(self.now + 10)
+            self.assertEqual(second["nodes"][0]["status"], "working")
+            expired = self.collector.snapshot(self.now + 400)
+            self.assertEqual(expired["nodes"][0]["status"], "unknown")
+
+    def test_large_history_db_starts_at_watermark_and_tracks_new_links_incrementally(self):
+        self.thread("a")
+        self.thread("b")
+        self.thread("c")
+        # Historical link created BEFORE watermark on a "large" DB.
+        self.create_link("a", "b")
+        # Add extra items to cross a low test threshold simulating a multi-GB DB.
+        turn_a = self.turn("a", status="completed", ordinal=2, age=2)
+        for i in range(6):
+            self.item("a", turn_a, "reasoning", {"summary": f"step {i}"}, ordinal=i + 1, age=1)
+
+        collector = AgentGraphCollector(
+            self.home,
+            ProjectResolver({"project_mode": "cwd"}),
+            self.hierarchy,
+            full_link_scan_max_rows=5,
+        )
+        cold = collector.snapshot(self.now)
+        self.assertEqual(collector._link_scan_mode, "incremental_from_watermark")
+        # Historical pre-watermark link is intentionally skipped (zero full scan).
+        self.assertFalse(any(e["kind"] == "created" and e["target"] == "b" for e in cold["edges"]))
+        # Hierarchy DB itself must still remain untouched; cache lives in sibling file.
+        self.assertFalse(self.hierarchy.exists())
+        self.assertTrue(collector.link_cache.path.exists())
+
+        # New link created AFTER watermark must be captured incrementally.
+        turn_new = self.turn("a", status="inProgress", ordinal=3, age=0)
+        self.item(
+            "a",
+            turn_new,
+            "mcpToolCall",
+            {
+                "tool": "create_thread",
+                "status": "completed",
+                "arguments": {"prompt": "PRIVATE"},
+                "result": {"content": [{"type": "text", "text": json.dumps({"threadId": "c"})}]},
+            },
+            ordinal=1,
+            age=0,
+        )
+        after = collector.snapshot(self.now + 1)
+        self.assertTrue(any(e["kind"] == "created" and e["source"] == "a" and e["target"] == "c" for e in after["edges"]))
+        self.assertEqual(next(n for n in after["nodes"] if n["id"] == "c")["business_parent_id"], "a")
+
+        # Simulated restart: a fresh collector restores persisted cache and keeps the link.
+        restarted = AgentGraphCollector(
+            self.home,
+            ProjectResolver({"project_mode": "cwd"}),
+            self.hierarchy,
+            full_link_scan_max_rows=5,
+        )
+        restored = restarted.snapshot(self.now + 2)
+        self.assertEqual(restarted._link_scan_mode, "incremental_from_cache")
+        self.assertTrue(any(e["kind"] == "created" and e["source"] == "a" and e["target"] == "c" for e in restored["edges"]))
+
+    def test_projection_state_and_updated_at_ordinal_catch_in_place_mcp_completion(self):
+        # Build a realistic Codex v5/thread_history schema with projection_state,
+        # first_user_item_id, updated_at_ordinal, and partial indexes.
+        proj_home = self.home / "modern"
+        proj_home.mkdir()
+        state = proj_home / "state_5.sqlite"
+        history = proj_home / "thread_history_1.sqlite"
+        with write_db(state) as conn:
+            conn.executescript("""
+                CREATE TABLE threads(id TEXT PRIMARY KEY,cwd TEXT,title TEXT,source TEXT,model TEXT,
+                    created_at REAL,updated_at REAL,created_at_ms REAL,updated_at_ms REAL,archived INTEGER,
+                    agent_nickname TEXT,agent_role TEXT);
+                CREATE INDEX idx_threads_updated_at_ms ON threads(updated_at_ms DESC, id DESC);
+                CREATE TABLE thread_spawn_edges(parent_thread_id TEXT,child_thread_id TEXT PRIMARY KEY,status TEXT);
+            """)
+            for tid in ("p1", "p2"):
+                conn.execute(
+                    "INSERT INTO threads VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (tid, "/demo", "Task " + tid, '"appServer"', "gpt-6.2",
+                     self.now - 10, self.now, (self.now - 10) * 1000, self.now * 1000, 0, tid, "worker"),
+                )
+        with write_db(history) as conn:
+            conn.executescript("""
+                CREATE TABLE thread_history_projection_state(
+                    thread_id TEXT PRIMARY KEY, next_rollout_byte_offset INTEGER NOT NULL, next_rollout_ordinal INTEGER NOT NULL
+                );
+                CREATE TABLE thread_turns(
+                    thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, rollout_ordinal INTEGER NOT NULL,
+                    status TEXT NOT NULL, started_at REAL, completed_at REAL, first_user_item_id TEXT,
+                    PRIMARY KEY (thread_id, turn_id)
+                );
+                CREATE UNIQUE INDEX idx_thread_turns_page ON thread_turns(thread_id, rollout_ordinal);
+                CREATE TABLE thread_items(
+                    thread_id TEXT NOT NULL, turn_id TEXT NOT NULL, item_id TEXT NOT NULL,
+                    rollout_ordinal INTEGER NOT NULL, created_at_ms REAL NOT NULL,
+                    item_json TEXT NOT NULL, item_type TEXT NOT NULL DEFAULT '',
+                    updated_at_ordinal INTEGER NOT NULL DEFAULT 0, completed_at_ms REAL,
+                    PRIMARY KEY (thread_id, turn_id, item_id)
+                );
+                CREATE INDEX idx_thread_items_by_turn_page ON thread_items(thread_id, turn_id, rollout_ordinal);
+                CREATE INDEX idx_thread_items_updated_page ON thread_items(thread_id, updated_at_ordinal);
+                CREATE INDEX idx_thread_items_user_messages ON thread_items(thread_id, rollout_ordinal) WHERE item_type = 'userMessage';
+            """)
+            conn.execute("INSERT INTO thread_history_projection_state VALUES('p1', 100, 2)")
+            conn.execute("INSERT INTO thread_turns VALUES('p1', 't1', 1, 'inProgress', ?, NULL, 'u1')", (self.now,))
+            conn.execute(
+                "INSERT INTO thread_items VALUES('p1', 't1', 'u1', 1, ?, ?, 'userMessage', 1, NULL)",
+                (self.now * 1000, json.dumps({"content": [{"type": "text", "text": "部署生产环境"}]})),
+            )
+            conn.execute(
+                "INSERT INTO thread_items VALUES('p1', 't1', 'm1', 2, ?, ?, 'mcpToolCall', 2, NULL)",
+                (self.now * 1000, json.dumps({"tool": "create_thread", "status": "inProgress", "arguments": {}})),
+            )
+
+        collector = AgentGraphCollector(
+            proj_home, ProjectResolver({"project_mode": "cwd"}), proj_home / "hierarchy.sqlite3",
+            include_task_excerpt=True,
+        )
+        first = collector.snapshot(self.now)
+        p1 = next(n for n in first["nodes"] if n["id"] == "p1")
+        self.assertEqual(p1["task_summary"], "部署生产环境")
+        self.assertEqual(p1["task_source"], "current_request_excerpt")
+        self.assertFalse(any(e["kind"] == "created" for e in first["edges"]))
+
+        # Update the same mcpToolCall row in-place to completed and bump updated_at_ordinal + projection_state.
+        with write_db(history) as conn:
+            conn.execute(
+                "UPDATE thread_items SET item_json=?, updated_at_ordinal=3, completed_at_ms=? WHERE item_id='m1'",
+                (
+                    json.dumps({
+                        "tool": "create_thread",
+                        "status": "completed",
+                        "result": {"content": [{"type": "text", "text": json.dumps({"threadId": "p2"})}]},
+                    }),
+                    (self.now + 1) * 1000,
+                ),
+            )
+            conn.execute("UPDATE thread_history_projection_state SET next_rollout_byte_offset=200, next_rollout_ordinal=3 WHERE thread_id='p1'")
+
+        second = collector.snapshot(self.now + 1)
+        self.assertTrue(any(e["kind"] == "created" and e["source"] == "p1" and e["target"] == "p2" for e in second["edges"]))
+
+    def test_server_etag_304_and_sse_stream(self):
+        self.thread("a")
+        self.turn("a", status="completed", age=10)
+        server = self.make_server()
+
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        conn.request("GET", "/api/agents")
+        resp1 = conn.getresponse()
+        body1 = json.loads(resp1.read())
+        etag = resp1.getheader("ETag")
+        self.assertEqual(resp1.status, 200)
+        self.assertTrue(etag)
+        # Idle graph should recommend a backed-off poll interval >= 15s.
+        self.assertGreaterEqual(body1["recommended_poll_seconds"], 15)
+
+        conn.request("GET", "/api/agents", headers={"If-None-Match": etag})
+        resp2 = conn.getresponse()
+        raw2 = resp2.read()
+        self.assertEqual(resp2.status, 304)
+        self.assertEqual(raw2, b"")
+        self.assertEqual(resp2.getheader("ETag"), etag)
+        conn.close()
+
+        # Verify SSE stream emits an initial snapshot event with matching id.
+        sconn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=5)
+        sconn.request("GET", "/api/agents/stream")
+        sresp = sconn.getresponse()
+        self.assertEqual(sresp.status, 200)
+        self.assertIn("text/event-stream", sresp.getheader("Content-Type", ""))
+        lines = []
+        while True:
+            line = sresp.readline().decode("utf-8")
+            lines.append(line)
+            if line == "\n" or len(lines) > 10:
+                break
+        sconn.close()
+        joined = "".join(lines)
+        self.assertIn("event: snapshot\n", joined)
+        self.assertIn("id: " + etag.strip('"') + "\n", joined)
+        self.assertIn("data: {", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

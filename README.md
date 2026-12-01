@@ -61,14 +61,13 @@ Codex Office 以纯只读方式自动发现本机 **Codex、Claude Code、Gemini
 
 *以上预览图均使用虚构项目（Coffee Shop / Orbit Notes）、虚构 Agent 与合成用量数据生成。*
 
-## v0.4.3 主要更新
+## v0.4.4 主要更新
 
-- **3D 办公室全量重构（人物 · 场景 · 交互）**：
-  - **Blender 5.2 角色重塑**：重新雕刻并导出人类、奶牛、马三位 9 骨骼 3D 同事资产（更精致的风格化工作室比例、明眸高光眼神、圆框眼镜、胸前工牌挂绳，保持 LOD0 ≤ 40k / LOD1 < 40% 与远景 `BoxGeometry` 高性能批处理）。
-  - **多 Agent 工具 3D 识别与暗夜工作室**：按 `agent_tool` 自动着色工服、桌垫、桌下灯带与动态 IDE/终端屏幕；主 Agent 升级为双联斜角显示器与高背椅，Antigravity 员工带悬浮靛蓝光环；新增 **日间现代工作室 / 暗夜赛博工作室** 一键切换、按团队规模自适应房间布局、建筑网格地坪雾效与 `OrbitControls` 阻尼平滑运镜。
-  - **右侧停靠式 Studio Inspector**：桌面端将员工详情重构为无重叠停靠侧栏，新增角色头像卡、同区成员快切、3D 一键特写/定位动作、可视化色块实时换装与 3D 顶部多工具快筛条。
-- **Antigravity CLI 配额探测优化**：放宽 `agy -p /usage` 与 `/credits` 冷启动超时阈值（`60s` / `30s`），提升多设备周订阅额度自动拉取稳定性。
-- **延续 v0.4.1–v0.4.2 能力**：包含订阅与额度三栏监控、高密度总览排版、S3 / Cloudflare R2 / 阿里云 OSS 多设备云同步，以及 6 大主流 Agent 工具统一只读观测。
+- **彻底根除大型 `thread_history_*.sqlite` 全表扫描导致的高 CPU 问题**：
+  - **严格索引增量点查 + 变更门控**：对 `state_*.sqlite` 与 `thread_history_*.sqlite` 先通过文件与 WAL 签名判断变更（无变更直接命中缓存、不打开数据库）；有变更时仅基于 `thread_history_projection_state` 定位真正变化的活跃线程，按索引点查最新回合/条目与 `first_user_item_id` 主键，并将跨会话 MCP 连线（`create_thread` / `fork_thread` / `send_message_to_thread`）改为从当前水位起按 `rowid` 与 `updated_at_ordinal` 增量追踪，彻底消灭 9 GB+ 大库全表扫描。
+  - **全多端 Provider 文件缓存与头尾 `seek`**：为 Antigravity、Claude Code、Gemini CLI、Cursor、OpenCode 统一补齐 `(inode, size, mtime_ns)` 与数据库签名缓存，大 JSONL 日志改为只读取头尾片段，不再每 5 秒整文件读入内存。
+  - **实时 SSE 推送 + `ETag` / `304` 条件拉取 + 空闲自适应**：新增 `/api/agents/stream` 变更推送与 `/api/agents` `ETag`/`304 Not Modified` 支持，无变更零重传、空闲自动降频、切页或隐藏标签页立即断开流。
+- **延续 v0.4.3 能力**：保留 Blender 5.2 重塑 3D 同事资产、日间/暗夜工作室切换、停靠式 Studio Inspector、三栏订阅额度监控、S3/R2/OSS 云同步与 6 大 Agent 工具观测。
 
 ## 快速开始
 

@@ -61,14 +61,13 @@ Refined through three full layout and aesthetic iterations, all six pages (Overv
 
 *All preview screenshots use fictional projects (Coffee Shop / Orbit Notes), invented agents, and synthetic usage data.*
 
-## What's New in v0.4.3
+## What's New in v0.4.4
 
-- **3D Office Overhaul (Characters, Scene & Docked Inspector):**
-  - **Resculpted Blender 5.2 Assets:** refreshed human, cow, and horse 9-bone GLB coworkers with stylized studio proportions, expressive catchlight eyes, studio glasses, and chest ID badge lanyards while preserving strict LOD budgets and fast `BoxGeometry` wide-view instancing.
-  - **Multi-Agent 3D Identity & Cyber Night Studio:** tool-colored outfits, desk mats, under-desk strips, and shared dynamic IDE/terminal screens across all 6 tools; Main Agents feature dual angled monitors and high-back chairs, Antigravity coworkers wear a levitating indigo halo; added **Daylight / Cyber Night 3D Studio** switching, team-size adaptive room layouts, architectural ground grid with horizon fog, and damped smooth `OrbitControls` navigation.
-  - **Docked Studio Inspector & Multi-Tool HUD:** redesigned `#agent-detail` into a non-overlapping desktop docked sidebar with avatar hero, peer prev/next navigation, 3D close-up/room actions, live visual swatch customization, pinnable workspace navigator with tool badges, and a 3D quick tool-filter strip.
-- **Antigravity CLI Quota Probe Reliability:** increased `agy -p /usage` and `/credits` subprocess timeouts (`60s` / `30s`) to prevent cold-start timeouts when refreshing weekly subscription quotas.
-- **Built on v0.4.1–v0.4.2:** includes the 3-column Subscriptions & Quotas dashboard, high-density overview layout, S3 / Cloudflare R2 / Aliyun OSS multi-device cloud sync, and unified read-only telemetry across all 6 agent tools.
+- **Eliminated High-CPU Full-Table Scans on Multi-GB `thread_history_*.sqlite`:**
+  - **Change-Gated Indexed Incremental Observation:** checks SQLite + WAL header signatures before opening Codex databases (zero SQLite opens when unchanged); on writes, diffs `thread_history_projection_state` to query only changed threads via B-tree indexes and `first_user_item_id` primary-key lookups, and tracks inter-thread MCP links (`create_thread` / `fork_thread` / `send_message_to_thread`) incrementally from the current watermark using `rowid` and `updated_at_ordinal` (never scanning multi-GB historical `thread_items`).
+  - **Multi-Provider Transcript Caching & Head/Tail Seeking:** added `(inode, size, mtime_ns)` and SQLite signature caching plus bounded head/tail JSONL seeking across Antigravity, Claude Code, Gemini CLI, Cursor, and OpenCode collectors.
+  - **Change-Driven SSE Push + `ETag` / `304` + Adaptive Backoff:** added `/api/agents/stream` real-time push and `ETag` / `304 Not Modified` conditional responses on `/api/agents`, with automatic idle poll backoff and clean disconnect on tab hide or page switch.
+- **Built on v0.4.3:** keeps resculpted Blender 5.2 3D coworkers, Daylight/Cyber Night 3D Studio, docked Studio Inspector, 3-column Subscriptions & Quotas, S3/R2/OSS cloud sync, and unified 6-tool read-only observation.
 
 ## Quick start
 

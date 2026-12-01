@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
@@ -269,6 +270,123 @@ def _safe_int(value: Any) -> int:
         return max(0, int(value or 0))
     except (TypeError, ValueError):
         return 0
+
+
+_GRAPH_CACHE_LOCK = threading.Lock()
+_FILE_PARSE_CACHE: dict[str, tuple[tuple[int, int, int], Any]] = {}
+_DB_CACHE: dict[str, tuple[tuple, Any]] = {}
+_MAX_FILE_PARSE_CACHE = 4000
+
+
+def clear_provider_graph_caches() -> None:
+    """Clear in-memory graph parse caches (useful for tests)."""
+    with _GRAPH_CACHE_LOCK:
+        _FILE_PARSE_CACHE.clear()
+        _DB_CACHE.clear()
+
+
+def _file_sig(stat: os.stat_result) -> tuple[int, int, int]:
+    return (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+
+
+def _sqlite_db_sig(path: Path) -> tuple | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    change_counter = b""
+    try:
+        with path.open("rb") as handle:
+            handle.seek(24)
+            change_counter = handle.read(4)
+    except OSError:
+        pass
+    wal_sig = None
+    wal_path = Path(str(path) + "-wal")
+    try:
+        wst = wal_path.stat()
+        wal_header = b""
+        if wst.st_size >= 32:
+            with wal_path.open("rb") as handle:
+                wal_header = handle.read(32)
+        wal_sig = (wst.st_ino, wst.st_size, wst.st_mtime_ns, wal_header)
+    except OSError:
+        wal_sig = None
+    return (st.st_ino, st.st_size, st.st_mtime_ns, change_counter, wal_sig)
+
+
+def _cache_get_file(key: str, sig: tuple[int, int, int]):
+    with _GRAPH_CACHE_LOCK:
+        entry = _FILE_PARSE_CACHE.get(key)
+        if entry is not None and entry[0] == sig:
+            return entry[1]
+    return None
+
+
+def _cache_set_file(key: str, sig: tuple[int, int, int], value: Any) -> None:
+    with _GRAPH_CACHE_LOCK:
+        if len(_FILE_PARSE_CACHE) >= _MAX_FILE_PARSE_CACHE:
+            # Drop oldest 25% entries (insertion-ordered dict).
+            drop = _MAX_FILE_PARSE_CACHE // 4
+            for old_key in list(_FILE_PARSE_CACHE.keys())[:drop]:
+                _FILE_PARSE_CACHE.pop(old_key, None)
+        _FILE_PARSE_CACHE[key] = (sig, value)
+
+
+def _cache_get_db(key: str, sig: tuple | None):
+    if sig is None:
+        return None
+    with _GRAPH_CACHE_LOCK:
+        entry = _DB_CACHE.get(key)
+        if entry is not None and entry[0] == sig:
+            return entry[1]
+    return None
+
+
+def _cache_set_db(key: str, sig: tuple | None, value: Any) -> None:
+    if sig is None:
+        return
+    with _GRAPH_CACHE_LOCK:
+        if len(_DB_CACHE) >= 256:
+            _DB_CACHE.pop(next(iter(_DB_CACHE)), None)
+        _DB_CACHE[key] = (sig, value)
+
+
+def _read_head_tail_lines(
+    path: Path,
+    head_lines: int = 30,
+    tail_lines: int = 30,
+    tail_bytes: int = 131072,
+) -> list[bytes]:
+    """Read only head and tail lines of a JSONL file without loading huge files into RAM."""
+    with path.open("rb") as handle:
+        size = os.fstat(handle.fileno()).st_size
+        if size <= tail_bytes * 2:
+            raw_lines = handle.readlines()
+            n = len(raw_lines)
+            if n <= head_lines + tail_lines:
+                return raw_lines
+            return raw_lines[:head_lines] + raw_lines[n - tail_lines:]
+
+        head: list[bytes] = []
+        bytes_read = 0
+        for _ in range(head_lines):
+            line = handle.readline(tail_bytes)
+            if not line:
+                break
+            head.append(line)
+            bytes_read += len(line)
+            if bytes_read >= tail_bytes:
+                break
+
+        seek_pos = max(0, size - tail_bytes)
+        handle.seek(seek_pos)
+        tail_chunk = handle.read()
+        tail_all = tail_chunk.splitlines()
+        if seek_pos > 0 and tail_all:
+            # First split fragment may begin mid-line.
+            tail_all = tail_all[1:]
+        return head + tail_all[-tail_lines:]
 
 
 def default_agent_sources(
@@ -625,93 +743,126 @@ def collect_claude_nodes(
             stat = path.stat()
         except OSError:
             continue
-        is_subagent, parent_raw_id, meta_nick = _claude_subagent_meta(path)
-        encoded_dir = path.parent.parent.parent.name if is_subagent else path.parent.name
-        cwd = _decode_encoded_project_dir(encoded_dir)
-        session_id = path.stem
-        model = "unknown"
-        first_user = ""
-        last_user = ""
-        last_activity = "尚无活动记录"
-        last_ts = stat.st_mtime
-        created_ts = stat.st_mtime
-        last_role = ""
-        last_stop_reason = ""
-        last_tool_name = ""
-        has_thinking = False
-        is_sidechain = is_subagent
-        agent_nick = meta_nick
+        cache_key = f"claude:{path}"
+        sig = _file_sig(stat)
+        parsed = _cache_get_file(cache_key, sig)
+        if parsed is None:
+            is_subagent, parent_raw_id, meta_nick = _claude_subagent_meta(path)
+            encoded_dir = path.parent.parent.parent.name if is_subagent else path.parent.name
+            cwd = _decode_encoded_project_dir(encoded_dir)
+            session_id = path.stem
+            model = "unknown"
+            first_user = ""
+            last_user = ""
+            last_activity = "尚无活动记录"
+            last_ts = stat.st_mtime
+            created_ts = stat.st_mtime
+            last_role = ""
+            last_stop_reason = ""
+            last_tool_name = ""
+            has_thinking = False
+            is_sidechain = is_subagent
+            agent_nick = meta_nick
 
-        try:
-            with path.open("rb") as handle:
-                # Read head + tail for speed on huge sessions
-                raw_lines = handle.readlines()
-        except OSError:
-            continue
-
-        sample_indices = list(range(min(30, len(raw_lines))))
-        if len(raw_lines) > 60:
-            sample_indices.extend(range(len(raw_lines) - 30, len(raw_lines)))
-        elif len(raw_lines) > 30:
-            sample_indices.extend(range(30, len(raw_lines)))
-
-        for idx in sample_indices:
             try:
-                rec = json.loads(raw_lines[idx])
-            except (ValueError, UnicodeDecodeError):
+                sample_lines = _read_head_tail_lines(path, head_lines=30, tail_lines=30)
+            except OSError:
                 continue
-            if not isinstance(rec, dict):
-                continue
-            if rec.get("cwd"):
-                cwd = str(rec["cwd"])
-            if rec.get("sessionId"):
-                session_id = str(rec["sessionId"])
-            if rec.get("isSidechain"):
-                is_sidechain = True
-            if rec.get("agentId") and not agent_nick:
-                agent_nick = str(rec["agentId"])
-            ts = _parse_ts(rec.get("timestamp"))
-            if ts:
-                ts_sec = ts.timestamp()
-                created_ts = min(created_ts, ts_sec)
-                last_ts = max(last_ts, ts_sec)
-            rtype = rec.get("type")
-            msg = rec.get("message") if isinstance(rec.get("message"), dict) else {}
-            if msg.get("model"):
-                model = str(msg["model"])
-            if rtype == "user" or msg.get("role") == "user":
-                last_role = "user"
-                content = msg.get("content")
-                text = ""
-                if isinstance(content, str):
-                    text = content
-                elif isinstance(content, list):
-                    text = " ".join(
-                        str(c.get("text") or "")
-                        for c in content
-                        if isinstance(c, dict) and c.get("type") == "text"
-                    )
-                text = _brief(text, 140)
-                if text and not first_user:
-                    first_user = text
-                if text:
-                    last_user = text
-            elif rtype == "assistant" or msg.get("role") == "assistant":
-                last_role = "assistant"
-                last_stop_reason = str(msg.get("stop_reason") or "")
-                content = msg.get("content")
-                if isinstance(content, list):
-                    for block in content:
-                        if not isinstance(block, dict):
-                            continue
-                        btype = block.get("type")
-                        if btype == "thinking":
-                            has_thinking = True
-                        elif btype == "tool_use":
-                            last_tool_name = str(block.get("name") or "")
-                            last_activity = _activity_for_tool_name(last_tool_name)
-                        elif btype == "text" and not last_tool_name:
-                            last_activity = "整理工作结果"
+
+            for raw_line in sample_lines:
+                try:
+                    rec = json.loads(raw_line)
+                except (ValueError, UnicodeDecodeError):
+                    continue
+                if not isinstance(rec, dict):
+                    continue
+                if rec.get("cwd"):
+                    cwd = str(rec["cwd"])
+                if rec.get("sessionId"):
+                    session_id = str(rec["sessionId"])
+                if rec.get("isSidechain"):
+                    is_sidechain = True
+                if rec.get("agentId") and not agent_nick:
+                    agent_nick = str(rec["agentId"])
+                ts = _parse_ts(rec.get("timestamp"))
+                if ts:
+                    ts_sec = ts.timestamp()
+                    created_ts = min(created_ts, ts_sec)
+                    last_ts = max(last_ts, ts_sec)
+                rtype = rec.get("type")
+                msg = rec.get("message") if isinstance(rec.get("message"), dict) else {}
+                if msg.get("model"):
+                    model = str(msg["model"])
+                if rtype == "user" or msg.get("role") == "user":
+                    last_role = "user"
+                    content = msg.get("content")
+                    text = ""
+                    if isinstance(content, str):
+                        text = content
+                    elif isinstance(content, list):
+                        text = " ".join(
+                            str(c.get("text") or "")
+                            for c in content
+                            if isinstance(c, dict) and c.get("type") == "text"
+                        )
+                    text = _brief(text, 140)
+                    if text and not first_user:
+                        first_user = text
+                    if text:
+                        last_user = text
+                elif rtype == "assistant" or msg.get("role") == "assistant":
+                    last_role = "assistant"
+                    last_stop_reason = str(msg.get("stop_reason") or "")
+                    content = msg.get("content")
+                    if isinstance(content, list):
+                        for block in content:
+                            if not isinstance(block, dict):
+                                continue
+                            btype = block.get("type")
+                            if btype == "thinking":
+                                has_thinking = True
+                            elif btype == "tool_use":
+                                last_tool_name = str(block.get("name") or "")
+                                last_activity = _activity_for_tool_name(last_tool_name)
+                            elif btype == "text" and not last_tool_name:
+                                last_activity = "整理工作结果"
+
+            parsed = {
+                "is_subagent": is_subagent,
+                "parent_raw_id": parent_raw_id,
+                "cwd": cwd,
+                "session_id": session_id,
+                "model": model,
+                "first_user": first_user,
+                "last_user": last_user,
+                "last_activity": last_activity,
+                "last_ts": last_ts,
+                "created_ts": created_ts,
+                "last_role": last_role,
+                "last_stop_reason": last_stop_reason,
+                "last_tool_name": last_tool_name,
+                "has_thinking": has_thinking,
+                "is_sidechain": is_sidechain,
+                "agent_nick": agent_nick,
+            }
+            _cache_set_file(cache_key, sig, parsed)
+
+        is_subagent = parsed["is_subagent"]
+        parent_raw_id = parsed["parent_raw_id"]
+        cwd = parsed["cwd"]
+        session_id = parsed["session_id"]
+        model = parsed["model"]
+        first_user = parsed["first_user"]
+        last_user = parsed["last_user"]
+        last_activity = parsed["last_activity"]
+        last_ts = parsed["last_ts"]
+        created_ts = parsed["created_ts"]
+        last_role = parsed["last_role"]
+        last_stop_reason = parsed["last_stop_reason"]
+        last_tool_name = parsed["last_tool_name"]
+        has_thinking = parsed["has_thinking"]
+        is_sidechain = parsed["is_sidechain"]
+        agent_nick = parsed["agent_nick"]
 
         age = now - last_ts
         if last_stop_reason == "end_turn":
@@ -981,61 +1132,91 @@ def collect_gemini_nodes(
     for root, path in recent:
         try:
             stat = path.stat()
-            meta, messages = _extract_gemini_messages(path)
-        except (OSError, ValueError):
+        except OSError:
             continue
-        if not messages:
-            continue
-        project_hash = str(meta.get("projectHash") or path.parent.parent.name)
-        cwd = str(
-            meta.get("cwd")
-            or meta.get("projectRoot")
-            or proj_maps.get(root, {}).get(project_hash)
-            or project_hash
-            or "unknown"
-        )
-        node_id = f"gemini:{meta.get('sessionId') or path.stem}"
-        model = str(meta.get("model") or "gemini-2.5-pro")
-        first_user = ""
-        last_user = ""
-        last_activity = "整理工作结果"
-        last_type = ""
-        for msg in messages:
-            mtype = str(msg.get("type") or msg.get("role") or "").lower()
-            last_type = mtype
-            if msg.get("model"):
-                model = str(msg["model"])
-            content = msg.get("content")
-            if isinstance(content, list):
-                content = " ".join(str(c.get("text") or "") if isinstance(c, dict) else str(c) for c in content)
-            if mtype == "user":
-                txt = _brief(content, 140)
-                if txt and not first_user:
-                    first_user = txt
-                if txt:
-                    last_user = txt
-            elif mtype in {"gemini", "model", "assistant"}:
-                tool_calls = msg.get("toolCalls") or msg.get("tool_calls") or []
-                if isinstance(tool_calls, list) and tool_calls:
-                    last_tc = tool_calls[-1]
-                    tname = last_tc.get("name") if isinstance(last_tc, dict) else ""
-                    last_activity = _activity_for_tool_name(str(tname))
-                else:
-                    last_activity = "整理工作结果"
+        cache_key = f"gemini:{path}"
+        sig = _file_sig(stat)
+        parsed = _cache_get_file(cache_key, sig)
+        if parsed is None:
+            try:
+                meta, messages = _extract_gemini_messages(path)
+            except (OSError, ValueError):
+                continue
+            if not messages:
+                _cache_set_file(cache_key, sig, {"empty": True})
+                continue
+            project_hash = str(meta.get("projectHash") or path.parent.parent.name)
+            model = str(meta.get("model") or "gemini-2.5-pro")
+            first_user = ""
+            last_user = ""
+            last_activity = "整理工作结果"
+            last_type = ""
+            for msg in messages:
+                mtype = str(msg.get("type") or msg.get("role") or "").lower()
+                last_type = mtype
+                if msg.get("model"):
+                    model = str(msg["model"])
+                content = msg.get("content")
+                if isinstance(content, list):
+                    content = " ".join(str(c.get("text") or "") if isinstance(c, dict) else str(c) for c in content)
+                if mtype == "user":
+                    txt = _brief(content, 140)
+                    if txt and not first_user:
+                        first_user = txt
+                    if txt:
+                        last_user = txt
+                elif mtype in {"gemini", "model", "assistant"}:
+                    tool_calls = msg.get("toolCalls") or msg.get("tool_calls") or []
+                    if isinstance(tool_calls, list) and tool_calls:
+                        last_tc = tool_calls[-1]
+                        tname = last_tc.get("name") if isinstance(last_tc, dict) else ""
+                        last_activity = _activity_for_tool_name(str(tname))
+                    else:
+                        last_activity = "整理工作结果"
 
-        created_dt = _parse_ts(meta.get("startTime"))
-        updated_dt = _parse_ts(meta.get("lastUpdated")) or _parse_ts(messages[-1].get("timestamp"))
-        created_ts = created_dt.timestamp() if created_dt else stat.st_mtime
-        last_ts = updated_dt.timestamp() if updated_dt else stat.st_mtime
+            created_dt = _parse_ts(meta.get("startTime"))
+            updated_dt = _parse_ts(meta.get("lastUpdated")) or _parse_ts(messages[-1].get("timestamp"))
+            created_ts = created_dt.timestamp() if created_dt else stat.st_mtime
+            last_ts = updated_dt.timestamp() if updated_dt else stat.st_mtime
+            has_active_tool = any(
+                isinstance(tc, dict) and tc.get("status") in {"scheduled", "executing", "validating"}
+                for tc in (messages[-1].get("toolCalls") or [])
+            )
+            parsed = {
+                "empty": False,
+                "project_hash": project_hash,
+                "meta_cwd": meta.get("cwd") or meta.get("projectRoot") or "",
+                "session_id": meta.get("sessionId") or path.stem,
+                "summary": meta.get("summary") or "",
+                "model": model,
+                "first_user": first_user,
+                "last_user": last_user,
+                "last_activity": last_activity,
+                "last_type": last_type,
+                "has_active_tool": has_active_tool,
+                "created_ts": created_ts,
+                "last_ts": last_ts,
+            }
+            _cache_set_file(cache_key, sig, parsed)
+
+        if parsed.get("empty"):
+            continue
+        project_hash = parsed["project_hash"]
+        cwd = str(parsed["meta_cwd"] or proj_maps.get(root, {}).get(project_hash) or project_hash or "unknown")
+        node_id = f"gemini:{parsed['session_id']}"
+        model = parsed["model"]
+        first_user = parsed["first_user"]
+        last_user = parsed["last_user"]
+        last_activity = parsed["last_activity"]
+        last_type = parsed["last_type"]
+        created_ts = parsed["created_ts"]
+        last_ts = parsed["last_ts"]
         age = now - last_ts
 
         if last_type == "user" and age <= FRESH_SECONDS:
             status = "working"
             reason = "最近 5 分钟内 Gemini CLI 有活跃请求"
-        elif age <= FRESH_SECONDS and any(
-            isinstance(tc, dict) and tc.get("status") in {"scheduled", "executing", "validating"}
-            for tc in (messages[-1].get("toolCalls") or [])
-        ):
+        elif age <= FRESH_SECONDS and parsed["has_active_tool"]:
             status = "working"
             reason = "最近 5 分钟内 Gemini CLI 正在执行工具"
         else:
@@ -1043,7 +1224,7 @@ def collect_gemini_nodes(
             reason = "Gemini CLI 最新本地会话记录；本轮结束不等于项目完成"
 
         project_name, project_path = resolver.resolve(cwd)
-        title = _brief(meta.get("summary") or first_user or f"Gemini CLI · {project_name}", 180)
+        title = _brief(parsed["summary"] or first_user or f"Gemini CLI · {project_name}", 180)
         excerpt = _brief(last_user or title, 140) if include_task_excerpt else title
         nodes.append(
             {
@@ -1088,6 +1269,11 @@ def _load_antigravity_summaries(root: Path) -> dict[str, dict[str, Any]]:
     db = root / "conversation_summaries.db"
     if not db.is_file():
         return summaries
+    cache_key = f"agy_summaries:{db}"
+    sig = _sqlite_db_sig(db)
+    cached = _cache_get_db(cache_key, sig)
+    if cached is not None:
+        return cached
     try:
         with _read_sqlite(db) as conn:
             cols = {r["name"] for r in conn.execute("PRAGMA table_info(conversation_summaries)")}
@@ -1132,6 +1318,7 @@ def _load_antigravity_summaries(root: Path) -> dict[str, dict[str, Any]]:
                     cid = str(prow["conversation_id"])
                     if cid in summaries and not summaries[cid].get("parent_conversation_id"):
                         summaries[cid]["parent_conversation_id"] = str(prow["parent_id"])
+        _cache_set_db(cache_key, sig, summaries)
     except (OSError, sqlite3.Error):
         pass
     return summaries
@@ -1314,45 +1501,68 @@ def collect_antigravity_nodes(
             if tf.is_file():
                 try:
                     tstat = tf.stat()
-                    last_ts = tstat.st_mtime
-                    with tf.open("rb") as handle:
-                        lines = handle.readlines()
-                    indices = list(range(min(15, len(lines))))
-                    if len(lines) > 40:
-                        indices.extend(range(len(lines) - 25, len(lines)))
-                    elif len(lines) > 15:
-                        indices.extend(range(15, len(lines)))
-                    for i in indices:
-                        try:
-                            rec = json.loads(lines[i])
-                        except (ValueError, UnicodeDecodeError):
-                            continue
-                        if not isinstance(rec, dict):
-                            continue
-                        dt = _parse_ts(rec.get("created_at"))
-                        if dt:
-                            sec = dt.timestamp()
-                            created_ts = sec if not created_ts else min(created_ts, sec)
-                            last_ts = max(last_ts, sec)
-                        if rec.get("model"):
-                            model = str(rec["model"])
-                        rtype = rec.get("type")
-                        if rtype == "USER_INPUT":
-                            txt = _brief(rec.get("content") or "", 140)
-                            if txt and not first_user:
-                                first_user = txt
-                            if txt:
-                                last_user = txt
-                        elif rtype == "PLANNER_RESPONSE":
-                            last_step_status = str(rec.get("status") or "")
-                            tcs = rec.get("tool_calls") or []
-                            if isinstance(tcs, list) and tcs:
-                                last_tc = tcs[-1]
-                                if isinstance(last_tc, dict):
-                                    last_tool_name = str(last_tc.get("name") or "")
-                                    last_activity = _activity_for_tool_name(last_tool_name)
-                            else:
-                                last_activity = "整理工作结果"
+                    tkey = f"agy_tf:{tf}"
+                    tsig = _file_sig(tstat)
+                    tparsed = _cache_get_file(tkey, tsig)
+                    if tparsed is None:
+                        t_last_ts = tstat.st_mtime
+                        t_created_ts = 0.0
+                        t_model = "unknown"
+                        t_last_activity = "推进当前工作"
+                        t_first_user = ""
+                        t_last_user = ""
+                        t_last_step_status = ""
+                        t_last_tool_name = ""
+                        for raw_line in _read_head_tail_lines(tf, head_lines=15, tail_lines=25):
+                            try:
+                                rec = json.loads(raw_line)
+                            except (ValueError, UnicodeDecodeError):
+                                continue
+                            if not isinstance(rec, dict):
+                                continue
+                            dt = _parse_ts(rec.get("created_at"))
+                            if dt:
+                                sec = dt.timestamp()
+                                t_created_ts = sec if not t_created_ts else min(t_created_ts, sec)
+                                t_last_ts = max(t_last_ts, sec)
+                            if rec.get("model"):
+                                t_model = str(rec["model"])
+                            rtype = rec.get("type")
+                            if rtype == "USER_INPUT":
+                                txt = _brief(rec.get("content") or "", 140)
+                                if txt and not t_first_user:
+                                    t_first_user = txt
+                                if txt:
+                                    t_last_user = txt
+                            elif rtype == "PLANNER_RESPONSE":
+                                t_last_step_status = str(rec.get("status") or "")
+                                tcs = rec.get("tool_calls") or []
+                                if isinstance(tcs, list) and tcs:
+                                    last_tc = tcs[-1]
+                                    if isinstance(last_tc, dict):
+                                        t_last_tool_name = str(last_tc.get("name") or "")
+                                        t_last_activity = _activity_for_tool_name(t_last_tool_name)
+                                else:
+                                    t_last_activity = "整理工作结果"
+                        tparsed = {
+                            "model": t_model,
+                            "last_activity": t_last_activity,
+                            "last_user": t_last_user,
+                            "first_user": t_first_user,
+                            "created_ts": t_created_ts,
+                            "last_ts": t_last_ts,
+                            "last_step_status": t_last_step_status,
+                            "last_tool_name": t_last_tool_name,
+                        }
+                        _cache_set_file(tkey, tsig, tparsed)
+                    model = tparsed["model"]
+                    last_activity = tparsed["last_activity"]
+                    last_user = tparsed["last_user"]
+                    first_user = tparsed["first_user"]
+                    created_ts = tparsed["created_ts"]
+                    last_ts = tparsed["last_ts"]
+                    last_step_status = tparsed["last_step_status"]
+                    last_tool_name = tparsed["last_tool_name"]
                 except OSError:
                     pass
 
@@ -1549,62 +1759,68 @@ def collect_opencode_nodes(
         if not db.is_file():
             continue
         try:
-            with _read_sqlite(db) as oconn:
-                tables = {r[0] for r in oconn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                if "session" not in tables:
-                    continue
-                for s in oconn.execute("SELECT * FROM session ORDER BY time_updated DESC LIMIT 80"):
-                    d = dict(s)
-                    sid = str(d.get("id") or "")
-                    if not sid:
+            cache_key = f"opencode_sessions:{db}"
+            sig = _sqlite_db_sig(db)
+            session_rows = _cache_get_db(cache_key, sig)
+            if session_rows is None:
+                with _read_sqlite(db) as oconn:
+                    tables = {r[0] for r in oconn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                    if "session" not in tables:
+                        _cache_set_db(cache_key, sig, [])
                         continue
-                    cwd = str(d.get("directory") or d.get("cwd") or "unknown")
-                    project_name, project_path = resolver.resolve(cwd)
-                    parent_raw = str(d.get("parent_id") or d.get("parentID") or "")
-                    is_sub = bool(parent_raw)
-                    node_id = f"opencode:{sid}"
-                    parent_id = f"opencode:{parent_raw}" if is_sub else None
-                    updated_dt = _parse_ts(d.get("time_updated") or d.get("time_created"))
-                    created_dt = _parse_ts(d.get("time_created"))
-                    last_ts = updated_dt.timestamp() if updated_dt else now
-                    created_ts = created_dt.timestamp() if created_dt else last_ts
-                    status = "working" if now - last_ts <= 90 else "idle"
-                    title = _brief(d.get("title") or f"OpenCode · {project_name}", 180)
-                    nodes.append(
-                        {
-                            "id": node_id,
-                            "usage_key": hashlib.sha256(node_id.encode("utf-8")).hexdigest()[:24],
-                            "kind": "subagent" if is_sub else "session",
-                            "agent_tool": "opencode",
-                            "agent_tool_label": "OpenCode",
-                            "title": title,
-                            "task_summary": title,
-                            "task_source": "session_title",
-                            "agent_name": "OpenCode Subagent" if is_sub else "OpenCode",
-                            "agent_role": "subagent" if is_sub else "default",
-                            "model": "unknown",
-                            "reasoning_effort": "unknown",
-                            "project": project_name,
-                            "project_id": project_path,
-                            "cwd": cwd,
-                            "created_at": created_ts,
-                            "archived": False,
-                            "parent_agent_id": parent_id,
-                            "owner_session_id": parent_id if is_sub else node_id,
-                            "created_by": None,
-                            "status": status,
-                            "status_label": _status_label(status),
-                            "status_reason": "OpenCode 本地数据库观察记录",
-                            "last_activity_at": last_ts,
-                            "current_activity": "推进当前工作" if status == "working" else "整理工作结果",
-                            "turn_status": None,
-                            "status_source": "opencode_local_db",
-                        }
+                    session_rows = [dict(s) for s in oconn.execute("SELECT * FROM session ORDER BY time_updated DESC LIMIT 80")]
+                _cache_set_db(cache_key, sig, session_rows)
+            for d in session_rows:
+                sid = str(d.get("id") or "")
+                if not sid:
+                    continue
+                cwd = str(d.get("directory") or d.get("cwd") or "unknown")
+                project_name, project_path = resolver.resolve(cwd)
+                parent_raw = str(d.get("parent_id") or d.get("parentID") or "")
+                is_sub = bool(parent_raw)
+                node_id = f"opencode:{sid}"
+                parent_id = f"opencode:{parent_raw}" if is_sub else None
+                updated_dt = _parse_ts(d.get("time_updated") or d.get("time_created"))
+                created_dt = _parse_ts(d.get("time_created"))
+                last_ts = updated_dt.timestamp() if updated_dt else now
+                created_ts = created_dt.timestamp() if created_dt else last_ts
+                status = "working" if now - last_ts <= 90 else "idle"
+                title = _brief(d.get("title") or f"OpenCode · {project_name}", 180)
+                nodes.append(
+                    {
+                        "id": node_id,
+                        "usage_key": hashlib.sha256(node_id.encode("utf-8")).hexdigest()[:24],
+                        "kind": "subagent" if is_sub else "session",
+                        "agent_tool": "opencode",
+                        "agent_tool_label": "OpenCode",
+                        "title": title,
+                        "task_summary": title,
+                        "task_source": "session_title",
+                        "agent_name": "OpenCode Subagent" if is_sub else "OpenCode",
+                        "agent_role": "subagent" if is_sub else "default",
+                        "model": "unknown",
+                        "reasoning_effort": "unknown",
+                        "project": project_name,
+                        "project_id": project_path,
+                        "cwd": cwd,
+                        "created_at": created_ts,
+                        "archived": False,
+                        "parent_agent_id": parent_id,
+                        "owner_session_id": parent_id if is_sub else node_id,
+                        "created_by": None,
+                        "status": status,
+                        "status_label": _status_label(status),
+                        "status_reason": "OpenCode 本地数据库观察记录",
+                        "last_activity_at": last_ts,
+                        "current_activity": "推进当前工作" if status == "working" else "整理工作结果",
+                        "turn_status": None,
+                        "status_source": "opencode_local_db",
+                    }
+                )
+                if parent_id:
+                    edges.append(
+                        {"source": parent_id, "target": node_id, "kind": "subagent", "provenance": "native_spawn"}
                     )
-                    if parent_id:
-                        edges.append(
-                            {"source": parent_id, "target": node_id, "kind": "subagent", "provenance": "native_spawn"}
-                        )
         except (OSError, sqlite3.Error):
             pass
     return nodes, edges
@@ -1713,14 +1929,23 @@ def collect_cursor_nodes(
     for root in roots:
         cdb = root / "ai-tracking" / "ai-code-tracking.db"
         if cdb.is_file():
-            try:
-                with _read_sqlite(cdb) as cconn:
-                    for r in cconn.execute(
-                        "SELECT conversationId, model FROM ai_code_hashes WHERE conversationId IS NOT NULL AND model IS NOT NULL GROUP BY conversationId"
-                    ):
-                        conv_models[str(r["conversationId"])] = str(r["model"])
-            except (OSError, sqlite3.Error):
-                pass
+            cache_key = f"cursor_models:{cdb}"
+            sig = _sqlite_db_sig(cdb)
+            cached_models = _cache_get_db(cache_key, sig)
+            if cached_models is not None:
+                conv_models.update(cached_models)
+            else:
+                local_models: dict[str, str] = {}
+                try:
+                    with _read_sqlite(cdb) as cconn:
+                        for r in cconn.execute(
+                            "SELECT conversationId, model FROM ai_code_hashes WHERE conversationId IS NOT NULL AND model IS NOT NULL GROUP BY conversationId"
+                        ):
+                            local_models[str(r["conversationId"])] = str(r["model"])
+                    _cache_set_db(cache_key, sig, local_models)
+                    conv_models.update(local_models)
+                except (OSError, sqlite3.Error):
+                    pass
 
     files = _discover_cursor_transcripts(roots)
     recent = sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[:40]
@@ -1736,39 +1961,46 @@ def collect_cursor_nodes(
         project_name, project_path = resolver.resolve(cwd)
         cid = path.stem
         node_id = f"cursor:{cid}"
-        first_user = ""
-        last_role = ""
-        try:
-            with path.open("rb") as handle:
-                lines = handle.readlines()
-            for raw in lines[:20]:
-                try:
-                    rec = json.loads(raw)
-                except (ValueError, UnicodeDecodeError):
-                    continue
-                if not isinstance(rec, dict):
-                    continue
-                role = rec.get("role") or (rec.get("message") or {}).get("role") or ""
-                if role:
-                    last_role = str(role)
-                if role == "user" and not first_user:
-                    msg = rec.get("message") or rec
-                    content = msg.get("content")
-                    if isinstance(content, list):
-                        txt = " ".join(str(c.get("text") or "") for c in content if isinstance(c, dict))
-                    else:
-                        txt = str(content or "")
-                    txt = re.sub(r"<user_query>(.*?)</user_query>", r"\1", txt, flags=re.S)
-                    first_user = _brief(txt, 140)
-            if lines:
-                try:
-                    tail = json.loads(lines[-1])
-                    if isinstance(tail, dict):
-                        last_role = str(tail.get("role") or tail.get("type") or last_role)
-                except (ValueError, UnicodeDecodeError):
-                    pass
-        except OSError:
-            continue
+        cache_key = f"cursor_tf:{path}"
+        sig = _file_sig(stat)
+        cparsed = _cache_get_file(cache_key, sig)
+        if cparsed is None:
+            first_user = ""
+            last_role = ""
+            try:
+                sample_lines = _read_head_tail_lines(path, head_lines=20, tail_lines=5)
+                for raw in sample_lines[:20]:
+                    try:
+                        rec = json.loads(raw)
+                    except (ValueError, UnicodeDecodeError):
+                        continue
+                    if not isinstance(rec, dict):
+                        continue
+                    role = rec.get("role") or (rec.get("message") or {}).get("role") or ""
+                    if role:
+                        last_role = str(role)
+                    if role == "user" and not first_user:
+                        msg = rec.get("message") or rec
+                        content = msg.get("content")
+                        if isinstance(content, list):
+                            txt = " ".join(str(c.get("text") or "") for c in content if isinstance(c, dict))
+                        else:
+                            txt = str(content or "")
+                        txt = re.sub(r"<user_query>(.*?)</user_query>", r"\1", txt, flags=re.S)
+                        first_user = _brief(txt, 140)
+                if sample_lines:
+                    try:
+                        tail = json.loads(sample_lines[-1])
+                        if isinstance(tail, dict):
+                            last_role = str(tail.get("role") or tail.get("type") or last_role)
+                    except (ValueError, UnicodeDecodeError):
+                        pass
+            except OSError:
+                continue
+            cparsed = {"first_user": first_user, "last_role": last_role}
+            _cache_set_file(cache_key, sig, cparsed)
+        first_user = cparsed["first_user"]
+        last_role = cparsed["last_role"]
 
         last_ts = stat.st_mtime
         age = now - last_ts

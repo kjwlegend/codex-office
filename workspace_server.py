@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 import sqlite3
@@ -13,14 +14,30 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 
-from agent_graph import AgentGraphCollector
+from agent_graph import ACTIVE_STATES, AgentGraphCollector
 from app_version import VERSION
 from release_status import ReleaseChecker
+
+
+def _compute_graph_etag(payload: dict) -> str:
+    """Hash semantic graph content (excluding volatile timestamps and auth token)."""
+    digest_input = {
+        "nodes": payload.get("nodes") or [],
+        "edges": payload.get("edges") or [],
+        "projects": payload.get("projects") or [],
+        "tools": payload.get("tools") or [],
+        "warnings": payload.get("warnings") or [],
+        "data_stale": bool(payload.get("data_stale", False)),
+        "can_edit": bool((payload.get("capabilities") or {}).get("can_edit", False)),
+    }
+    raw = json.dumps(digest_input, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:24]
 
 
 class WorkspaceServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    max_sse_clients = 16
 
     def __init__(
         self,
@@ -32,14 +49,22 @@ class WorkspaceServer(ThreadingHTTPServer):
         sync_cloud=None,
         subscriptions_provider=None,
     ):
+        self.graph_lock = threading.Lock()
+        self.graph_cond = threading.Condition(self.graph_lock)
+        self.stop_event = threading.Event()
         super().__init__(address, WorkspaceHandler)
         self.collector = collector
         self.report_path = report_path
         self.refresh_seconds = refresh_seconds
         self.edit_token = secrets.token_urlsafe(32)
-        self.graph_lock = threading.Lock()
         self.cached_graph = None
-        self.cached_at = 0
+        self.cached_payload = None
+        self.cached_payload_bytes = b""
+        self.cached_etag = ""
+        self.graph_revision = 0
+        self.cached_active_count = 0
+        self.cached_at = 0.0
+        self.sse_clients = 0
         self.refresh_usage = refresh_usage
         self.usage_lock = threading.Lock()
         self.usage_job = {"status": "idle", "revision": 0}
@@ -48,6 +73,26 @@ class WorkspaceServer(ThreadingHTTPServer):
         self.sync_job = {"status": "idle", "revision": 0}
         self.subscriptions_provider = subscriptions_provider
         self.release_checker = ReleaseChecker()
+
+    def shutdown(self):
+        stop = getattr(self, "stop_event", None)
+        if stop is not None:
+            stop.set()
+        cond = getattr(self, "graph_cond", None)
+        if cond is not None:
+            with cond:
+                cond.notify_all()
+        super().shutdown()
+
+    def server_close(self):
+        stop = getattr(self, "stop_event", None)
+        if stop is not None:
+            stop.set()
+        cond = getattr(self, "graph_cond", None)
+        if cond is not None:
+            with cond:
+                cond.notify_all()
+        super().server_close()
 
     def usage_status(self):
         with self.usage_lock:
@@ -108,58 +153,206 @@ class WorkspaceServer(ThreadingHTTPServer):
         port = self.server_address[1]
         return {f"127.0.0.1:{port}", f"localhost:{port}"}
 
-    def graph(self, force=False):
-        with self.graph_lock:
-            if force or self.cached_graph is None or time.monotonic() - self.cached_at >= self.refresh_seconds:
+    def graph_envelope(self, force=False, min_interval: float | None = None):
+        """Return (payload, payload_bytes, etag, revision, active_count)."""
+        ttl = self.refresh_seconds if min_interval is None else min_interval
+        with self.graph_cond:
+            if force or self.cached_graph is None or time.monotonic() - self.cached_at >= ttl:
                 observed = self.collector.snapshot()
                 if not observed["nodes"] and observed["warnings"] and self.cached_graph and self.cached_graph["nodes"]:
-                    self.cached_graph = {**self.cached_graph, "warnings": observed["warnings"] + ["数据源暂不可读，保留上次观察"], "data_stale": True}
+                    self.cached_graph = {
+                        **self.cached_graph,
+                        "warnings": observed["warnings"] + ["数据源暂不可读，保留上次观察"],
+                        "data_stale": True,
+                    }
                 else:
                     self.cached_graph = observed
                 self.cached_at = time.monotonic()
-            return {**self.cached_graph, "refresh_seconds": self.refresh_seconds,
-                    "capabilities": {"can_edit": not self.cached_graph.get("data_stale", False)}, "edit_token": self.edit_token}
+                active_count = sum(1 for n in self.cached_graph.get("nodes", ()) if n.get("status") in ACTIVE_STATES)
+                recommended_poll = self.refresh_seconds if active_count > 0 else min(30, max(self.refresh_seconds * 3, 15))
+                payload = {
+                    **self.cached_graph,
+                    "refresh_seconds": self.refresh_seconds,
+                    "recommended_poll_seconds": recommended_poll,
+                    "active_count": active_count,
+                    "capabilities": {"can_edit": not self.cached_graph.get("data_stale", False)},
+                    "edit_token": self.edit_token,
+                }
+                etag = _compute_graph_etag(payload)
+                changed = etag != self.cached_etag or not self.cached_payload_bytes
+                if changed:
+                    self.graph_revision += 1
+                    self.cached_etag = etag
+                payload["revision"] = self.graph_revision
+                self.cached_active_count = active_count
+                self.cached_payload = payload
+                if changed:
+                    self.cached_payload_bytes = json.dumps(
+                        payload, ensure_ascii=False, separators=(",", ":")
+                    ).encode("utf-8")
+                    self.graph_cond.notify_all()
+            return (
+                self.cached_payload,
+                self.cached_payload_bytes,
+                self.cached_etag,
+                self.graph_revision,
+                self.cached_active_count,
+            )
+
+    def graph(self, force=False):
+        payload, _, _, _, _ = self.graph_envelope(force=force)
+        return payload
 
 
 class WorkspaceHandler(BaseHTTPRequestHandler):
     server: WorkspaceServer
 
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def log_message(self, format, *args):
-        # API polling is intentionally quiet; no request bodies or node titles are logged.
-        if args and str(args[1] if len(args) > 1 else "") not in {"200", "204"}:
+        # API polling and SSE are intentionally quiet; no request bodies or node titles are logged.
+        if args and str(args[1] if len(args) > 1 else "") not in {"200", "204", "304"}:
             super().log_message(format, *args)
 
-    def respond(self, status, body, content_type="application/json; charset=utf-8"):
-        data = body.encode("utf-8") if isinstance(body, str) else body
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(data)))
+    def _send_security_headers(self):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
-        self.end_headers()
-        try:
-            self.wfile.write(data)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
 
-    def json_response(self, status, value):
-        self.respond(status, json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+    def respond(self, status, body, content_type="application/json; charset=utf-8", extra_headers=None):
+        data = body.encode("utf-8") if isinstance(body, str) else body
+        self.send_response(status)
+        if content_type is not None:
+            self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self._send_security_headers()
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(k, v)
+        self.end_headers()
+        if data:
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    def json_response(self, status, value, extra_headers=None):
+        self.respond(status, json.dumps(value, ensure_ascii=False, separators=(",", ":")), extra_headers=extra_headers)
 
     def valid_host(self):
         return self.headers.get("Host", "").lower() in self.server.hosts
+
+    def _etag_matches(self, header_value: str, etag: str) -> bool:
+        if not header_value or not etag:
+            return False
+        for token in header_value.split(","):
+            cleaned = token.strip()
+            if cleaned.startswith("W/"):
+                cleaned = cleaned[2:].strip()
+            if cleaned.strip('"') == etag:
+                return True
+        return False
+
+    def _handle_agents_stream(self, query_params):
+        self.close_connection = True
+        with self.server.graph_lock:
+            if self.server.sse_clients >= self.server.max_sse_clients:
+                self.json_response(429, {"error": "实时观察连接过多，请关闭多余标签页"})
+                return
+            self.server.sse_clients += 1
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Connection", "keep-alive")
+            self.send_header("X-Accel-Buffering", "no")
+            self._send_security_headers()
+            self.end_headers()
+
+            client_etag = (
+                self.headers.get("Last-Event-ID", "").strip()
+                or (query_params.get("etag") or [""])[0].strip()
+            ).strip('"')
+            last_sent_etag = client_etag
+            last_ping = 0.0
+            first_tick = True
+
+            while not self.server.stop_event.is_set():
+                min_interval = (
+                    0.0 if first_tick
+                    else (min(float(self.server.refresh_seconds), 2.0) if self.server.cached_active_count > 0
+                          else float(self.server.refresh_seconds))
+                )
+                first_tick = False
+                payload, payload_bytes, etag, rev, active_count = self.server.graph_envelope(
+                    force=False, min_interval=min_interval
+                )
+                now_mono = time.monotonic()
+                if etag != last_sent_etag:
+                    frame = (
+                        f"event: snapshot\nid: {etag}\ndata: ".encode("utf-8")
+                        + payload_bytes
+                        + b"\n\n"
+                    )
+                    self.wfile.write(frame)
+                    self.wfile.flush()
+                    last_sent_etag = etag
+                    last_ping = now_mono
+                elif now_mono - last_ping >= 15.0 or last_ping == 0.0:
+                    hb = json.dumps(
+                        {
+                            "observed_at": payload.get("observed_at"),
+                            "revision": rev,
+                            "active_count": active_count,
+                            "recommended_poll_seconds": payload.get("recommended_poll_seconds", self.server.refresh_seconds),
+                        },
+                        ensure_ascii=False,
+                        separators=(",", ":"),
+                    )
+                    self.wfile.write(f"event: heartbeat\nid: {etag}\ndata: {hb}\n\n".encode("utf-8"))
+                    self.wfile.flush()
+                    last_ping = now_mono
+
+                wait_s = min(float(self.server.refresh_seconds), 2.0) if active_count > 0 else float(self.server.refresh_seconds)
+                with self.server.graph_cond:
+                    if not self.server.stop_event.is_set() and self.server.cached_etag == last_sent_etag:
+                        self.server.graph_cond.wait(timeout=wait_s)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            with self.server.graph_lock:
+                self.server.sse_clients = max(0, self.server.sse_clients - 1)
 
     def do_GET(self):
         if not self.valid_host():
             self.json_response(403, {"error": "仅允许本机工作台地址"})
             return
-        path = urlsplit(self.path).path
+        parsed = urlsplit(self.path)
+        path = parsed.path
         try:
             if path in {"/", "/codex-usage-report.html"}:
                 self.respond(200, self.server.report_path.read_bytes(), "text/html; charset=utf-8")
             elif path == "/api/agents":
-                self.json_response(200, self.server.graph())
+                query = parse_qs(parsed.query)
+                force = query.get("force") == ["1"]
+                payload, payload_bytes, etag, rev, active_count = self.server.graph_envelope(force=force)
+                headers = {
+                    "ETag": f'"{etag}"',
+                    "X-Graph-Revision": str(rev),
+                    "X-Graph-Active-Count": str(active_count),
+                    "X-Observed-At": str(payload.get("observed_at") or ""),
+                    "X-Recommended-Poll-Seconds": str(payload.get("recommended_poll_seconds", self.server.refresh_seconds)),
+                }
+                if not force and self._etag_matches(self.headers.get("If-None-Match", ""), etag):
+                    self.respond(304, b"", content_type=None, extra_headers=headers)
+                else:
+                    self.respond(200, payload_bytes, extra_headers=headers)
+            elif path == "/api/agents/stream":
+                self._handle_agents_stream(parse_qs(parsed.query))
             elif path == "/api/health":
                 self.json_response(200, {"ok": True, "app": "codex-local-workbench", "version": VERSION, "workspace": str(self.server.report_path.parent), "mode": "local_records", "codex_read_only": True})
             elif path == "/api/usage-refresh":
@@ -172,7 +365,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 else:
                     self.json_response(200, self.server.subscriptions_provider())
             elif path == "/api/release":
-                refresh = parse_qs(urlsplit(self.path).query).get("refresh") == ["1"]
+                refresh = parse_qs(parsed.query).get("refresh") == ["1"]
                 self.json_response(200, self.server.release_checker.status(refresh=refresh))
             elif path == "/favicon.ico":
                 self.respond(204, b"", "image/x-icon")
@@ -277,7 +470,7 @@ def serve(
         if open_browser:
             webbrowser.open(url)
         return 0
-    print(f"Codex workbench: {url}\nAgent observation every {refresh_seconds}s; Codex sources are read-only.\nPress Ctrl+C to stop.", flush=True)
+    print(f"Codex workbench: {url}\nAgent observation uses change-driven stream & indexed cache (base {refresh_seconds}s); Codex sources are read-only.\nPress Ctrl+C to stop.", flush=True)
     if open_browser:
         webbrowser.open(url)
     try:

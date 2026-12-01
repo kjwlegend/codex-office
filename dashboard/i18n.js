@@ -234,7 +234,7 @@
     '独立会话':'Independent chat',' · 关联结构':' · Relationship context',' 分支':' branches','展开':'Expand','收起':'Collapse',
     ' 活动':' active',' 个历史 subagents':' historical subagents','无当前分支':'No current branches',' 会话 · ':' chats · ',' 执行 / 等待':' working / waiting',
     'Agent 虚拟办公室画布':'Agent virtual office canvas','Agent 趣味监狱画布':'Agent prison-themed canvas','会话':'Chats','活动':'Active',
-    '已暂停自动观察':'Auto-observation paused','本地观察 · ':'Local observation · Every ',' 秒更新':'s',
+    '已暂停自动观察':'Auto-observation paused','本地观察 · 实时推送':'Local observation · Live stream','本地观察 · ':'Local observation · Every ',' 秒更新':'s',
     '连接中断 · 保留最后观察':'Disconnected · Last observation retained','离线观察快照':'Offline observation snapshot','观察于 ':'Observed at ',
     '继续更新':'Resume updates','定位执行 · ':'Locate working · ','暂无执行':'No observed work',
     '按当前项目、模型和状态筛选，依次定位近期有执行记录的 Agent':'Cycle through agents with recent work records in the current project, model, and status filters',

@@ -367,6 +367,26 @@ class MultiAgentProviderTests(unittest.TestCase):
         # Tool summary populated
         self.assertGreaterEqual(len(graph["tools"]), 4)
 
+    def test_head_tail_reader_and_file_cache_invalidation(self):
+        from agent_providers import _read_head_tail_lines, clear_provider_graph_caches
+
+        clear_provider_graph_caches()
+        big = self.root / "big.jsonl"
+        with big.open("wb") as handle:
+            for i in range(10):
+                handle.write(f'{{"idx":{i},"kind":"head"}}\n'.encode("utf-8"))
+            # Write > 300 KB of middle padding so head/tail seek path activates.
+            pad = ("x" * 2048).encode("utf-8")
+            for i in range(160):
+                handle.write(b'{"mid":"' + pad + b'"}\n')
+            for i in range(10):
+                handle.write(f'{{"idx":{1000 + i},"kind":"tail"}}\n'.encode("utf-8"))
+
+        sampled = _read_head_tail_lines(big, head_lines=5, tail_lines=5, tail_bytes=65536)
+        self.assertEqual(len(sampled), 10)
+        self.assertIn(b'"idx":0', sampled[0])
+        self.assertIn(b'"idx":1009', sampled[-1])
+
 
 if __name__ == "__main__":
     unittest.main()
