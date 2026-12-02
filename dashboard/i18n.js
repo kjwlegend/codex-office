@@ -14,7 +14,8 @@
     '最近检查：':'Last checked: ','查看 Release ↗':'View release ↗',
     '筛选':'Filters','项目与模型筛选':'Project and model filters','项目与模型':'Projects and models','工具、项目与模型':'Tools, projects & models','Agent 工具':'Agent tool','Agent 工具筛选':'Agent tool filter','全部工具':'All tools','关闭筛选':'Close filters','应用于所有报表页面':'Applies to every report page','编辑日期范围':'Edit date range','关闭日期编辑':'Close date editor','暂无用量':'No usage',
     '多 Agent 工具分布':'Multi-agent tool breakdown','Codex、Claude Code、Gemini CLI、Antigravity 等本地工具统一聚合 · 点击切换筛选':'Unified local telemetry for Codex, Claude Code, Gemini CLI, Antigravity & more · Click to filter','工具对比 ↗':'Compare tools ↗','工具对比':'Tool comparison',
-    '已接入的本地 Agent 工具':'Connected local agent tools','只读采集本地历史与活跃状态 · 自动支持 Codex、Claude Code、Gemini CLI、Antigravity、Cursor 与 OpenCode':'Read-only local telemetry · Auto-discovers Codex, Claude Code, Gemini CLI, Antigravity, Cursor & OpenCode','已检测到记录':'Indexed','未检测到本地记录':'Not detected locally','自动就绪':'Auto-ready','次续跑':'continuations','当前范围':'Selected range','查看全部工具':'Show all tools','活跃项目':'Active projects','主力投入项目':'Top spend project','多工具协作项目':'Multi-tool projects','主代理':'Main agent','子代理':'Subagent','占总 Token':'of total tokens','个项目含多工具':'multi-tool projects','个工具协同':'tools collaborating','单工具推进':'Single tool','Token 占比':'Token share','模型分布':'Model distribution','点击聚焦角色':'Click to focus character',
+    '已接入的本地 Agent 工具':'Connected local agent tools','只读采集本地历史与活跃状态 · 自动支持 Codex、Claude Code、Gemini CLI、Antigravity、Cursor 与 OpenCode':'Read-only local telemetry · Auto-discovers Codex, Claude Code, Gemini CLI, Antigravity, Cursor & OpenCode','只读采集本地默认目录历史与活跃状态 · 自动支持 Codex、Claude Code、Gemini CLI、Antigravity、Cursor、OpenCode、Oh My Pi、pi、DeepSeek Harness、Grok 与 ZCode':'Read-only default-path telemetry · Auto-discovers Codex, Claude Code, Gemini CLI, Antigravity, Cursor, OpenCode, Oh My Pi, pi, DeepSeek Harness, Grok & ZCode','已检测到记录':'Indexed','未检测到本地记录':'Not detected locally','自动就绪':'Auto-ready','次续跑':'continuations','当前范围':'Selected range','查看全部工具':'Show all tools','活跃项目':'Active projects','主力投入项目':'Top spend project','多工具协作项目':'Multi-tool projects','主代理':'Main agent','子代理':'Subagent','占总 Token':'of total tokens','个项目含多工具':'multi-tool projects','个工具协同':'tools collaborating','单工具推进':'Single tool','Token 占比':'Token share','模型分布':'Model distribution','点击聚焦角色':'Click to focus character',
+    '模型家族':'Model family','模型家族分布':'Model family breakdown','按总 Token 占比 · 点击家族可筛选下方模型':'By total token share · Click a family to filter models below','按模型家族筛选':'Filter by model family','各模型家族 Token 占比':'Token share by model family','显示全部家族':'Show all families','工具版本':'Tool version','个模型':'models','统一洞察 Codex、Claude Code、Antigravity、Oh My Pi、DeepSeek Harness 等多 Agent 投入与变化。':'Unified insights across Codex, Claude Code, Antigravity, Oh My Pi, DeepSeek Harness & more.','查看 GPT、Claude、Gemini、Grok、Step、DeepSeek、GLM、Kimi、Qwen 跨家族模型用量与成本构成。':'Compare model families (GPT, Claude, Gemini, Grok, Step, DeepSeek, GLM, Kimi, Qwen), costs, and agent roles.',
     '像素工坊':'Pixel Studio','3D 办公室':'3D Office','2D 像素艺术多 Agent 工作室与角色会话':'2D pixel art multi-agent studio with live character conversations','2D 像素风多 Agent 办公室画布':'2D pixel art multi-agent office canvas',
     '像素主题':'Pixel theme','暖木工坊':'Cozy Studio','赛博夜班':'Cyber Night','森系庭院':'Garden Loft','触发对话':'Spark chat','电台':'Radio','办公室对话电台':'Office dialogue radio','点击「触发对话」看看 AI 同事们在聊什么':'Click "Spark chat" to hear AI coworkers banter','办公室橘猫':'Office Tabby Cat',
     '拖动平移 · 滚轮缩放 · 点选角色对话 · 0 适应':'Drag to pan · Wheel to zoom · Click characters to chat · 0 to fit',
@@ -98,8 +99,8 @@
     '定位办公区：':'Frame workspace: ',
     '项目办公区':'Workspace',
     '三维画质':'3D quality','精细画质':'High fidelity','流畅画质':'Performance',
-    'Codex · AI 工作台':'Codex Office · Workspace',
-    '工作台导航':'Workspace navigation','Codex 工作台首页':'Codex workspace home','主导航':'Primary navigation',
+    'Agent Office · AI 工作台':'Agent Office · AI Workspace','Codex · AI 工作台':'Agent Office · AI Workspace',
+    '工作台导航':'Workspace navigation','Agent Office 首页':'Agent Office home','Codex 工作台首页':'Agent Office home','主导航':'Primary navigation',
     '跳转到内容':'Skip to content','工作空间':'Workspace','总览':'Overview','Agent 画布':'Agent canvas',
     '项目':'Projects','模型':'Models','探索分析':'Explore','数据与口径':'Data & methodology',
     '用量总览':'Usage overview','Agent 工作画布':'Agent workspace','项目投入':'Project spend','模型使用':'Model usage',
@@ -360,7 +361,7 @@
   }
   function applyShell() {
     document.documentElement.lang=locale==='en'?'en':'zh-CN';
-    document.title=translate('Codex · AI 工作台');
+    document.title=translate('Agent Office · AI 工作台');
     for(const binding of bindings)if(binding.node?.isConnected)binding.node.nodeValue=translate(binding.source);else if(binding.element?.isConnected)binding.element.setAttribute(binding.attribute,translate(binding.source));
     const button=document.getElementById('locale-switch');
     if(button){button.querySelector('.locale-code').textContent=locale==='en'?'中':'EN';button.querySelector('.nav-label').textContent=locale==='en'?'切换到中文':'Switch to English';button.setAttribute('aria-label',locale==='en'?'切换到中文':'Switch to English');button.setAttribute('title',locale==='en'?'切换到中文':'Switch to English');}

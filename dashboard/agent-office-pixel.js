@@ -10,12 +10,17 @@
   const brief = (v, n = 44) => { const s = Array.from(String(v ?? '').replace(/\s+/g, ' ').trim()); return s.length > n ? s.slice(0, n).join('') + '…' : s.join(''); };
 
   const TOOL_STYLES = {
-    codex:       { label: 'Codex',       short: 'Codex',  emblem: '⬡', color: '#10a37f', jacket: '#148367', trim: '#74e8c4', screen: '#173e38', code: ['#4ade80','#86efac','#34d399'], glow: 'rgba(16,163,127,.32)' },
-    claude_code: { label: 'Claude Code', short: 'Claude', emblem: '✴', color: '#d97757', jacket: '#c25e3e', trim: '#f8be9c', screen: '#3b241d', code: ['#fb923c','#fdba74','#fde68a'], glow: 'rgba(217,119,87,.32)' },
-    gemini_cli:  { label: 'Gemini CLI',  short: 'Gemini', emblem: '✦', color: '#4285f4', jacket: '#2e67cc', trim: '#9cc3ff', screen: '#1a2747', code: ['#60a5fa','#93c5fd','#a78bfa'], glow: 'rgba(66,133,244,.32)' },
-    antigravity: { label: 'Antigravity', short: 'AGY',    emblem: '◎', color: '#7c5cff', jacket: '#5f3fe0', trim: '#c7b8ff', screen: '#241a47', code: ['#c084fc','#a78bfa','#38bdf8'], glow: 'rgba(124,92,255,.36)' },
-    cursor:      { label: 'Cursor',      short: 'Cursor', emblem: '▸', color: '#0ea5e9', jacket: '#0c7eb5', trim: '#8fe1ff', screen: '#123042', code: ['#38bdf8','#7dd3fc','#67e8f9'], glow: 'rgba(14,165,233,.32)' },
-    opencode:    { label: 'OpenCode',    short: 'Open',   emblem: '>_', color: '#f59e0b', jacket: '#c97c08', trim: '#fde08b', screen: '#3a2b14', code: ['#fbbf24','#fde047','#fb923c'], glow: 'rgba(245,158,11,.32)' },
+    codex:            { label: 'Codex',            short: 'Codex',  emblem: '⬡',  color: '#10a37f', jacket: '#148367', trim: '#74e8c4', screen: '#173e38', code: ['#4ade80','#86efac','#34d399'], glow: 'rgba(16,163,127,.32)' },
+    claude_code:      { label: 'Claude Code',      short: 'Claude', emblem: '✴',  color: '#d97757', jacket: '#c25e3e', trim: '#f8be9c', screen: '#3b241d', code: ['#fb923c','#fdba74','#fde68a'], glow: 'rgba(217,119,87,.32)' },
+    gemini_cli:       { label: 'Gemini CLI',       short: 'Gemini', emblem: '✦',  color: '#4285f4', jacket: '#2e67cc', trim: '#9cc3ff', screen: '#1a2747', code: ['#60a5fa','#93c5fd','#a78bfa'], glow: 'rgba(66,133,244,.32)' },
+    antigravity:      { label: 'Antigravity',      short: 'AGY',    emblem: '◎',  color: '#7c5cff', jacket: '#5f3fe0', trim: '#c7b8ff', screen: '#241a47', code: ['#c084fc','#a78bfa','#38bdf8'], glow: 'rgba(124,92,255,.36)' },
+    cursor:           { label: 'Cursor',           short: 'Cursor', emblem: '▸',  color: '#0ea5e9', jacket: '#0c7eb5', trim: '#8fe1ff', screen: '#123042', code: ['#38bdf8','#7dd3fc','#67e8f9'], glow: 'rgba(14,165,233,.32)' },
+    opencode:         { label: 'OpenCode',         short: 'Open',   emblem: '>_', color: '#f59e0b', jacket: '#c97c08', trim: '#fde08b', screen: '#3a2b14', code: ['#fbbf24','#fde047','#fb923c'], glow: 'rgba(245,158,11,.32)' },
+    oh_my_pi:         { label: 'Oh My Pi',         short: 'OMP',    emblem: 'π+', color: '#ec4899', jacket: '#be185d', trim: '#fbcfe8', screen: '#3b172c', code: ['#f472b6','#f9a8d4','#fda4af'], glow: 'rgba(236,72,153,.34)' },
+    pi:               { label: 'pi',               short: 'pi',     emblem: 'π',  color: '#8b5cf6', jacket: '#6d28d9', trim: '#ddd6fe', screen: '#271947', code: ['#a78bfa','#c4b5fd','#818cf8'], glow: 'rgba(139,92,246,.34)' },
+    deepseek_harness: { label: 'DeepSeek Harness', short: 'DSH',    emblem: '◈',  color: '#2563eb', jacket: '#1d4ed8', trim: '#bfdbfe', screen: '#13244a', code: ['#60a5fa','#93c5fd','#38bdf8'], glow: 'rgba(37,99,235,.34)' },
+    grok:             { label: 'Grok',             short: 'Grok',   emblem: '✕',  color: '#334155', jacket: '#1e293b', trim: '#cbd5e1', screen: '#111827', code: ['#e2e8f0','#94a3b8','#38bdf8'], glow: 'rgba(51,65,85,.34)' },
+    zcode:            { label: 'ZCode',            short: 'ZCode',  emblem: '⚡', color: '#14b8a6', jacket: '#0f766e', trim: '#99f6e4', screen: '#123633', code: ['#2dd4bf','#5eead4','#34d399'], glow: 'rgba(20,184,166,.34)' },
   };
   const toolStyle = id => TOOL_STYLES[id] || TOOL_STYLES.codex;
 

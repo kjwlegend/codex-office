@@ -470,7 +470,7 @@ def serve(
         if open_browser:
             webbrowser.open(url)
         return 0
-    print(f"Codex workbench: {url}\nAgent observation uses change-driven stream & indexed cache (base {refresh_seconds}s); Codex sources are read-only.\nPress Ctrl+C to stop.", flush=True)
+    print(f"Agent Office: {url}\nAgent observation uses change-driven stream & indexed cache (base {refresh_seconds}s); local agent sources are read-only.\nPress Ctrl+C to stop.", flush=True)
     if open_browser:
         webbrowser.open(url)
     try:

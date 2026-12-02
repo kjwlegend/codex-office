@@ -374,7 +374,7 @@ class UsageTests(unittest.TestCase):
         self.assertIn('id="locale-switch"', document)
         metadata = json.loads(re.search(r'<script id="app-release-data" type="application/json">(.*?)</script>', document).group(1))
         self.assertEqual(metadata["current_version"], f"v{VERSION}")
-        self.assertEqual(metadata["repository_url"], "https://github.com/kjwlegend/codex-office")
+        self.assertEqual(metadata["repository_url"], "https://github.com/kjwlegend/agent-office")
         sidebar = re.search(r'<aside class="sidebar" id="app-sidebar".*?</aside>', document, re.DOTALL).group(0)
         for page in ("overview", "subscriptions", "agents", "projects", "models", "explore", "methods"):
             self.assertEqual(sidebar.count(f'data-page="{page}"'), 1)

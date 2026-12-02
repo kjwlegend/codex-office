@@ -71,7 +71,7 @@ const money = n => '$' + Number(n || 0).toLocaleString('en-US',{minimumFractionD
         await sidebar.locator(`[data-page="${key}"]`).click();
         assert.deepEqual(await page.evaluate(()=>{const p=new URLSearchParams(location.hash.slice(1));return ['start','end','project','model'].map(k=>p.get(k));}),scope);
       }
-      await sidebar.getByRole('link',{name:'Codex 工作台首页',exact:true}).click();
+      await sidebar.getByRole('link',{name:'Agent Office 首页',exact:true}).click();
       assert(await page.locator('#page-overview').isVisible());await checkKpis();
       assert.deepEqual(await page.evaluate(()=>{const p=new URLSearchParams(location.hash.slice(1));return ['start','end','project','model'].map(k=>p.get(k));}),scope);
       await resetGlobalFilters();

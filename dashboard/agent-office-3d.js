@@ -17,6 +17,11 @@
     antigravity:{hex:'#6366f1',color:0x6366f1,shirt:0x433899,accent:0x818cf8,screenBg:'#151336',screenInk:'#a5b4fc',screenDim:'#3730a3',short:'AGY'},
     cursor:{hex:'#0ea5e9',color:0x0ea5e9,shirt:0x185c82,accent:0x38bdf8,screenBg:'#0c2133',screenInk:'#38bdf8',screenDim:'#1e496b',short:'CURSOR'},
     opencode:{hex:'#f59e0b',color:0xf59e0b,shirt:0x8a5e1e,accent:0xfbbf24,screenBg:'#261c0c',screenInk:'#fbbf24',screenDim:'#5c4218',short:'OPEN'},
+    oh_my_pi:{hex:'#ec4899',color:0xec4899,shirt:0x9d174d,accent:0xf472b6,screenBg:'#2a1020',screenInk:'#f472b6',screenDim:'#6b1d45',short:'OMP'},
+    pi:{hex:'#8b5cf6',color:0x8b5cf6,shirt:0x5b21b6,accent:0xa78bfa,screenBg:'#1c1238',screenInk:'#a78bfa',screenDim:'#4c1d95',short:'PI'},
+    deepseek_harness:{hex:'#2563eb',color:0x2563eb,shirt:0x1e40af,accent:0x60a5fa,screenBg:'#0d1c3d',screenInk:'#60a5fa',screenDim:'#1e3a8a',short:'DSH'},
+    grok:{hex:'#334155',color:0x334155,shirt:0x1e293b,accent:0x94a3b8,screenBg:'#0f172a',screenInk:'#cbd5e1',screenDim:'#334155',short:'GROK'},
+    zcode:{hex:'#14b8a6',color:0x14b8a6,shirt:0x115e59,accent:0x2dd4bf,screenBg:'#0a2422',screenInk:'#2dd4bf',screenDim:'#134e4a',short:'ZCODE'},
   };
   const toolVisual=n=>toolVisuals[n?.agent_tool||'codex']||toolVisuals.codex;
   const shirts=[0x4f46e5,0x0ea5e9,0x10a37f,0xd97757,0x8b5cf6,0x334155],skins=[0xe8b590,0xc88d65,0xf2cab0,0xa97050,0xddaf92],hairs=[0x2a2321,0x523c31,0x1e252e,0x7d6b61,0x382d2d];

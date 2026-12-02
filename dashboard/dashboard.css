@@ -226,6 +226,17 @@ td small{display:block;font-size:10px;color:var(--muted);margin-top:5px;max-widt
 .summary-item span{color:var(--muted);font-size:11px}
 .summary-item b{display:block;font-size:25px;font-weight:650;margin-top:9px;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
 .summary-item small{display:block;font-size:10px;color:var(--muted);margin-top:6px;line-height:1.7}
+.model-family-panel{margin-bottom:20px}
+.model-family-body{padding:0 24px 20px;display:flex;flex-direction:column;gap:14px}
+.model-family-pills{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.model-family-pill{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:11px;border:1px solid var(--line);background:var(--surface-soft);text-align:left;cursor:pointer;transition:border-color .16s,background .16s,transform .16s,box-shadow .16s}
+.model-family-pill:hover{border-color:var(--family-color,var(--accent));background:#fff;transform:translateY(-1px);box-shadow:0 4px 12px rgba(15,23,42,.05)}
+.model-family-pill.active{border-color:var(--family-color,var(--accent));background:color-mix(in srgb,var(--family-color,var(--accent)) 8%,#fff);box-shadow:0 0 0 2px color-mix(in srgb,var(--family-color,var(--accent)) 22%,transparent)}
+.model-family-pill-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.model-family-name{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:var(--ink)}
+.model-family-name i{width:8px;height:8px;border-radius:50%;background:var(--family-color,var(--accent));flex-shrink:0}
+.model-family-share{font-size:11px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+.model-family-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 .model-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:20px}
 .model-card{padding:24px}
 .model-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px}

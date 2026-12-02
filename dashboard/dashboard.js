@@ -15,21 +15,54 @@
   const weekdays = i18n.dictionary(['周一','周二','周三','周四','周五','周六','周日']);
   const colors = ['#4f46e5','#3b82f6','#8b5cf6','#0ea5e9','#ec4899','#f59e0b'];
   const toolMeta = {
-    codex:       {id:'codex',label:'Codex',short:'Codex',color:'#10a37f',provider:'OpenAI',source:'~/.codex'},
-    claude_code: {id:'claude_code',label:'Claude Code',short:'Claude',color:'#d97757',provider:'Anthropic',source:'~/.claude'},
-    gemini_cli:  {id:'gemini_cli',label:'Gemini CLI',short:'Gemini',color:'#3b82f6',provider:'Google',source:'~/.gemini'},
-    antigravity: {id:'antigravity',label:'Antigravity',short:'AGY',color:'#6366f1',provider:'Google',source:'~/.gemini/antigravity'},
-    cursor:      {id:'cursor',label:'Cursor',short:'Cursor',color:'#0ea5e9',provider:'Cursor',source:'~/.cursor'},
-    opencode:    {id:'opencode',label:'OpenCode',short:'OpenCode',color:'#f59e0b',provider:'OpenCode',source:'~/.local/share/opencode'},
+    codex:            {id:'codex',label:'Codex',short:'Codex',color:'#10a37f',provider:'OpenAI',source:'~/.codex'},
+    claude_code:      {id:'claude_code',label:'Claude Code',short:'Claude',color:'#d97757',provider:'Anthropic',source:'~/.claude'},
+    gemini_cli:       {id:'gemini_cli',label:'Gemini CLI',short:'Gemini',color:'#3b82f6',provider:'Google',source:'~/.gemini'},
+    antigravity:      {id:'antigravity',label:'Antigravity',short:'AGY',color:'#6366f1',provider:'Google',source:'~/.gemini/antigravity'},
+    cursor:           {id:'cursor',label:'Cursor',short:'Cursor',color:'#0ea5e9',provider:'Cursor',source:'~/.cursor'},
+    opencode:         {id:'opencode',label:'OpenCode',short:'OpenCode',color:'#f59e0b',provider:'OpenCode',source:'~/.local/share/opencode'},
+    oh_my_pi:         {id:'oh_my_pi',label:'Oh My Pi',short:'OMP',color:'#ec4899',provider:'Multi',source:'~/.omp'},
+    pi:               {id:'pi',label:'pi',short:'pi',color:'#8b5cf6',provider:'Multi',source:'~/.pi'},
+    deepseek_harness: {id:'deepseek_harness',label:'DeepSeek Harness',short:'DSH',color:'#2563eb',provider:'DeepSeek',source:'~/.dsh'},
+    grok:             {id:'grok',label:'Grok',short:'Grok',color:'#334155',provider:'xAI',source:'~/.grok'},
+    zcode:            {id:'zcode',label:'ZCode',short:'ZCode',color:'#14b8a6',provider:'Zhipu',source:'~/.zcode'},
   };
   const toolInfo = id => toolMeta[id] || {id:id||'codex',label:id||'Codex',short:id||'Codex',color:'#4f46e5',provider:''};
+  const MODEL_FAMILY_ORDER = ['GPT','Claude','Gemini','Grok','Step','DeepSeek','GLM','Kimi','Qwen','Other'];
+  const MODEL_FAMILY_META = {
+    GPT:      {family:'GPT',      provider:'OpenAI',   color:'#10a37f', shades:['#10a37f','#0d9488','#14b8a6','#059669']},
+    Claude:   {family:'Claude',   provider:'Anthropic',color:'#d97757', shades:['#d97757','#e38b6b','#c45d3c','#f0a488']},
+    Gemini:   {family:'Gemini',   provider:'Google',   color:'#4285f4', shades:['#4285f4','#6366f1','#2563eb','#60a5fa']},
+    Grok:     {family:'Grok',     provider:'xAI',      color:'#334155', shades:['#334155','#475569','#1e293b','#64748b']},
+    Step:     {family:'Step',     provider:'StepFun',  color:'#06b6d4', shades:['#06b6d4','#0891b2','#22d3ee','#0e7490']},
+    DeepSeek: {family:'DeepSeek', provider:'DeepSeek', color:'#2563eb', shades:['#2563eb','#1d4ed8','#3b82f6','#60a5fa']},
+    GLM:      {family:'GLM',      provider:'Zhipu',    color:'#14b8a6', shades:['#14b8a6','#0f766e','#2dd4bf','#0d9488']},
+    Kimi:     {family:'Kimi',     provider:'Moonshot', color:'#ec4899', shades:['#ec4899','#db2777','#f472b6','#be185d']},
+    Qwen:     {family:'Qwen',     provider:'Alibaba',  color:'#8b5cf6', shades:['#8b5cf6','#7c3aed','#a78bfa','#6d28d9']},
+    Other:    {family:'Other',    provider:'Other',    color:'#64748b', shades:['#64748b','#7c8d86','#94a3b8']},
+  };
+  function inferModelFamily(modelName) {
+    const full = String(modelName || '').trim().toLowerCase();
+    let clean = full.includes('/') ? full.split('/').pop() : full;
+    if (clean.includes(':')) clean = clean.split(':')[0];
+    if (clean.startsWith('cursor-')) clean = clean.slice('cursor-'.length);
+    if (!clean || clean === 'unknown' || clean === 'default') return 'Other';
+    if (/claude|sonnet|opus|haiku/.test(clean)) return 'Claude';
+    if (/gemini|gemma/.test(clean)) return 'Gemini';
+    if (/grok/.test(clean)) return 'Grok';
+    if (/deepseek/.test(clean) || /deepseek/.test(full)) return 'DeepSeek';
+    if (/(?:^|[-_./:])(?:chat)?glm(?=[-_.0-9]|$)|codegeex/.test(clean)) return 'GLM';
+    if (/kimi|moonshot/.test(clean) || /moonshot/.test(full)) return 'Kimi';
+    if (/qwen|qwq/.test(clean)) return 'Qwen';
+    if (/(?:^|[-_./:])step(?=[-_.0-9]|$)/.test(clean) || /stepfun/.test(full)) return 'Step';
+    if (/(?:^|[-_./:])(?:gpt|o1|o3|o4|codex|chat-latest)(?:[-_./:0-9]|$)/.test(clean)) return 'GPT';
+    return 'Other';
+  }
+  const familyMeta = fam => MODEL_FAMILY_META[fam] || MODEL_FAMILY_META.Other;
   function providerInfo(modelName) {
-    const m = String(modelName || '').toLowerCase();
-    if (/gemini-4|neon|hydrogen/.test(m)) return {name:'Antigravity',color:'#7c5cff',shades:['#7c5cff','#6d4aff','#947aff','#5c3ee6']};
-    if (/claude|sonnet|opus|haiku/.test(m)) return {name:'Anthropic',color:'#d97757',shades:['#d97757','#e38b6b','#c45d3c','#f0a488']};
-    if (/gemini|gemma/.test(m)) return {name:'Google',color:'#4285f4',shades:['#4285f4','#0ea5e9','#2563eb','#60a5fa']};
-    if (/gpt|o1|o3|o4|codex/.test(m)) return {name:'OpenAI',color:'#10a37f',shades:['#10a37f','#0d9488','#14b8a6','#059669']};
-    return {name:'Other',color:'#64748b',shades:['#64748b','#7c8d86','#94a3b8']};
+    const fam = inferModelFamily(modelName);
+    const meta = familyMeta(fam);
+    return {family:meta.family, name:meta.provider === meta.family ? meta.family : `${meta.family} · ${meta.provider}`, provider:meta.provider, color:meta.color, shades:meta.shades};
   }
   function modelColor(modelName, index = 0) {
     const p = providerInfo(modelName);
@@ -38,12 +71,19 @@
   }
   function barColorFor(dimension, key, index = 0) {
     if (dimension === 'agent_tool') return toolInfo(key).color;
+    if (dimension === 'model_family') return familyMeta(key).color;
     if (dimension === 'model') return modelColor(key, index);
     if (dimension === 'model_provider') {
       const k = String(key || '').toLowerCase();
       if (k.includes('openai')) return '#10a37f';
       if (k.includes('anthropic')) return '#d97757';
       if (k.includes('google')) return '#4285f4';
+      if (k.includes('xai') || k.includes('grok')) return '#334155';
+      if (k.includes('deepseek')) return '#2563eb';
+      if (k.includes('zhipu') || k.includes('zai') || k.includes('glm')) return '#14b8a6';
+      if (k.includes('moonshot') || k.includes('kimi')) return '#ec4899';
+      if (k.includes('qwen') || k.includes('alibaba')) return '#8b5cf6';
+      if (k.includes('step')) return '#06b6d4';
       if (k.includes('cursor')) return '#0ea5e9';
       if (k.includes('opencode')) return '#f59e0b';
     }
@@ -68,14 +108,14 @@
   };
   const pageNames = i18n.dictionary({overview:'总览',subscriptions:'订阅与额度',agents:'Agent 画布',projects:'项目',models:'模型',explore:'探索分析',methods:'数据与口径'});
   const pageTitles = i18n.dictionary({overview:'用量总览',subscriptions:'订阅额度与多设备聚合',agents:'Agent 工作画布',projects:'项目投入',models:'模型使用',explore:'探索分析',methods:'数据与口径'});
-  const descriptions = i18n.dictionary({overview:'统一洞察 Codex、Claude Code、Gemini CLI、Antigravity 等多 Agent 投入与变化。',subscriptions:'查看各订阅剩余额度、重置倒计时、预估可消耗 Token 与多设备云端聚合状态。',agents:'跨工具、跨项目观察多 Agent 像素工作室、实时状态与协作对话。',projects:'从投入分布到项目详情，找到多 Agent 用量背后的变化。',models:'查看跨供应商模型用量、成本构成与代理分工。',explore:'在同一筛选范围内，从更多角度理解你的多端用量。',methods:'了解多端接入状态、计价覆盖与每个指标的含义。'});
-  const dimensions = i18n.dictionary({device:'设备',agent_tool:'Agent 工具',project:'项目',model:'模型',project_model:'项目 × 模型',day:'日期',month:'月份',weekday:'星期',hour:'小时',heatmap:'星期 × 小时',workspace:'工作目录',agent_type:'主 / 子代理',agent_nickname:'子代理角色',source_surface:'来源入口',originator:'发起端',reasoning_effort:'推理等级',cli_version:'Codex 版本',model_provider:'模型供应商',context_window:'上下文窗口'});
+  const descriptions = i18n.dictionary({overview:'统一洞察 Codex、Claude Code、Antigravity、Oh My Pi、DeepSeek Harness 等多 Agent 投入与变化。',subscriptions:'查看各订阅剩余额度、重置倒计时、预估可消耗 Token 与多设备云端聚合状态。',agents:'跨工具、跨项目观察多 Agent 像素工作室、实时状态与协作对话。',projects:'从投入分布到项目详情，找到多 Agent 用量背后的变化。',models:'查看 GPT、Claude、Gemini、Grok、Step、DeepSeek、GLM、Kimi、Qwen 跨家族模型用量与成本构成。',explore:'在同一筛选范围内，从更多角度理解你的多端用量。',methods:'了解多端接入状态、计价覆盖与每个指标的含义。'});
+  const dimensions = i18n.dictionary({device:'设备',agent_tool:'Agent 工具',project:'项目',model_family:'模型家族',model:'模型',project_model:'项目 × 模型',day:'日期',month:'月份',weekday:'星期',hour:'小时',heatmap:'星期 × 小时',workspace:'工作目录',agent_type:'主 / 子代理',agent_nickname:'子代理角色',source_surface:'来源入口',originator:'发起端',reasoning_effort:'推理等级',cli_version:'工具版本',model_provider:'模型供应商',context_window:'上下文窗口'});
   const metrics = i18n.dictionary({estimated_cost_usd:'已计价金额',total_tokens:'总 Token',calls:'模型续跑',token_cache_hit_rate:'缓存命中率',cached_input_tokens:'缓存命中 Token',cache_savings_usd:'缓存节省估算',input_tokens:'输入 Token',uncached_input_tokens:'未缓存输入 Token',cache_write_input_tokens:'缓存写入 Token',output_tokens:'输出 Token',reasoning_output_tokens:'推理 Token',reasoning_ratio:'推理占输出',request_cache_hit_rate:'请求命中率',sessions:'会话数',unknown_price_calls:'未计价续跑',unknown_price_tokens:'未计价 Token',average_tokens_per_call:'平均每次 Token',average_cost_per_call:'每次已计价续跑金额'});
   const rateMetrics = new Set(['token_cache_hit_rate','reasoning_ratio','request_cache_hit_rate']);
   metrics.cache_opportunity_usd = '理论额外节省上限';
   const moneyMetrics = new Set(['estimated_cost_usd','cache_savings_usd','average_cost_per_call','cache_opportunity_usd']);
   const state = {page:'overview',start:report.start,end:report.end,device:'',tool:'',project:'',model:'',scope:Object.keys(scopes).find(k => scopes[k][0] === report.start && scopes[k][1] === report.end) || 'custom',trend:'estimated_cost_usd',projectSort:'estimated_cost_usd',search:'',detail:false,returnProject:'',dimension:'project',metric:'estimated_cost_usd',sort:'desc',view:'chart',preset:'project',pageIndex:0};
-  let current = [], currentTotal, projectGroups = [], modelGroups = [], toolGroups = [], selectedDay = '', lastDayTrigger, tipCounter = 0, projectExpanded = false, dateError='', observationConnected=false,dateEditing=false;
+  let current = [], currentTotal, projectGroups = [], modelGroups = [], toolGroups = [], selectedFamily = '', selectedDay = '', lastDayTrigger, tipCounter = 0, projectExpanded = false, dateError='', observationConnected=false,dateEditing=false;
   const tips = new Map();
   // Match the existing report's project-name grouping; work directories stay a separate dimension.
   const projectPath = r => r.project || 'unknown';
@@ -96,6 +136,7 @@
     rows.forEach(r => {
       let key = r[dimension], label = key, order = key;
       if (dimension === 'agent_tool') {key = r.agent_tool || 'codex'; label = toolInfo(key).label; order = key;}
+      if (dimension === 'model_family') {key = r.model_family || inferModelFamily(r.model); label = key; const idx = MODEL_FAMILY_ORDER.indexOf(key); order = idx >= 0 ? idx : MODEL_FAMILY_ORDER.length;}
       if (dimension === 'agent_type') {const raw = String(r.agent_type || 'main'); const isSub = raw === 'subagent' || raw === '子代理'; key = isSub ? 'subagent' : 'main'; label = isSub ? ui('子代理') : ui('主代理'); order = isSub ? 1 : 0;}
       if (dimension === 'project') {key = projectPath(r); label = r.project;}
       if (dimension === 'project_model') {key = JSON.stringify([projectPath(r),r.model]); label = `${r.project} × ${r.model}`;}
@@ -651,8 +692,30 @@
   }
   function renderModels() {
     const t=currentTotal;
-    $('model-summary').innerHTML=summaryMarkup([[ui('使用中的模型'),modelGroups.length,ui`${integer(t.calls)} 次模型续跑`],[ui('已计价金额'),costText(t),ui`Token 覆盖 ${coverageText(t)}`],[ui('未计价 Token'),compact(t.unknown_price_tokens),ui`${integer(t.unknown_price_calls)} 次续跑尚未计价`]]);
-    $('model-cards').innerHTML=sortGroups(modelGroups,'total_tokens').map((r,i)=>{const col=modelColor(r.key,i),prov=providerInfo(r.key),share=ratio(r.total_tokens,t.total_tokens);return ui`<article class="panel model-card" style="--model-color:${col}"><div class="model-card-top"><h2><span class="model-symbol" style="background:${col}">${modelIcon}</span><span class="model-name-wrap"><span class="model-name">${esc(r.label)}</span><span class="model-provider-tag">${esc(prov.name)}</span></span></h2><span class="pill ${!r.known_price_calls?'unpriced':''}">${!r.known_price_calls?ui('未匹配价格'):r.unknown_price_calls?ui('部分已计价'):ui('已匹配价格')}</span></div><div class="model-amount ${!r.known_price_calls?'unpriced':''}">${costText(r)}<small>${r.known_price_calls?ui('API 等价估算 · Token 占比 ')+percent(share):ui('当前价格快照未匹配 · 用量仍完整统计')}</small></div><div class="model-share-track"><i style="width:${Math.max(3,share*100).toFixed(1)}%;background:${col}"></i></div><div class="model-stats"><div><span>总 Token</span><b>${compact(r.total_tokens)}</b></div><div><span>模型续跑</span><b>${integer(r.calls)}</b></div><div><span>缓存命中率</span><b>${percent(r.token_cache_hit_rate)}</b></div></div><button class="text-button" data-model="${esc(r.key)}">仅分析此模型 →</button></article>`;}).join('')||ui('<div class="empty">当前范围暂无模型用量</div>');
+    const familyGroups=sortGroups(group(current,'model_family'),'total_tokens');
+    if(selectedFamily && !familyGroups.some(f=>f.key===selectedFamily)) selectedFamily='';
+    $('model-summary').innerHTML=summaryMarkup([[ui('使用中的模型'),modelGroups.length,ui`${integer(familyGroups.length)} ${ui('模型家族')} · ${integer(t.calls)} 次模型续跑`],[ui('已计价金额'),costText(t),ui`Token 覆盖 ${coverageText(t)}`],[ui('未计价 Token'),compact(t.unknown_price_tokens),ui`${integer(t.unknown_price_calls)} 次续跑尚未计价`]]);
+    const familyPanel=$('model-family-panel');
+    if(familyPanel){
+      familyPanel.hidden=!familyGroups.length;
+      if($('clear-model-family')) $('clear-model-family').hidden=!selectedFamily;
+      if($('model-family-bar')){
+        $('model-family-bar').innerHTML=familyGroups.map(f=>`<span style="width:${ratio(f.total_tokens,t.total_tokens)*100}%;background:${familyMeta(f.key).color}" ${tip(f.label,f)}></span>`).join('');
+      }
+      if($('model-family-pills')){
+        $('model-family-pills').innerHTML=familyGroups.map(f=>{
+          const fm=familyMeta(f.key);
+          const count=new Set((f.rows||[]).map(x=>x.model)).size;
+          const active=selectedFamily===f.key;
+          return `<button type="button" class="model-family-pill ${active?'active':''}" data-family-filter="${esc(f.key)}" aria-pressed="${active}" style="--family-color:${fm.color}" ${tip(f.label,f)}>`+
+            `<div class="model-family-pill-top"><span class="model-family-name"><i></i>${esc(f.label)}</span><span class="model-family-share">${percent(ratio(f.total_tokens,t.total_tokens))}</span></div>`+
+            `<div class="model-family-meta"><span>${compact(f.total_tokens)} · ${costText(f)}</span><span>${count} ${ui('个模型')}</span></div>`+
+          `</button>`;
+        }).join('');
+      }
+    }
+    const visibleModels=sortGroups(modelGroups,'total_tokens').filter(r=>!selectedFamily || inferModelFamily(r.key)===selectedFamily);
+    $('model-cards').innerHTML=visibleModels.map((r,i)=>{const col=modelColor(r.key,i),prov=providerInfo(r.key),share=ratio(r.total_tokens,t.total_tokens);return ui`<article class="panel model-card" style="--model-color:${col}"><div class="model-card-top"><h2><span class="model-symbol" style="background:${col}">${modelIcon}</span><span class="model-name-wrap"><span class="model-name">${esc(r.label)}</span><span class="model-provider-tag">${esc(prov.name)}</span></span></h2><span class="pill ${!r.known_price_calls?'unpriced':''}">${!r.known_price_calls?ui('未匹配价格'):r.unknown_price_calls?ui('部分已计价'):ui('已匹配价格')}</span></div><div class="model-amount ${!r.known_price_calls?'unpriced':''}">${costText(r)}<small>${r.known_price_calls?ui('API 等价估算 · Token 占比 ')+percent(share):ui('当前价格快照未匹配 · 用量仍完整统计')}</small></div><div class="model-share-track"><i style="width:${Math.max(3,share*100).toFixed(1)}%;background:${col}"></i></div><div class="model-stats"><div><span>总 Token</span><b>${compact(r.total_tokens)}</b></div><div><span>模型续跑</span><b>${integer(r.calls)}</b></div><div><span>缓存命中率</span><b>${percent(r.token_cache_hit_rate)}</b></div></div><button class="text-button" data-model="${esc(r.key)}">仅分析此模型 →</button></article>`;}).join('')||ui('<div class="empty">当前范围暂无模型用量</div>');
     const agentRows = sortGroups(group(current, 'agent_type'), 'total_tokens');
     if (!agentRows.length) { $('agent-distribution').innerHTML = ui('<div class="empty">当前范围暂无数据</div>'); }
     else {
@@ -690,7 +753,7 @@
     if(!rows.length){$('explore-chart').innerHTML=ui('<div class="empty">当前范围没有匹配的数据</div>');return;}
     const shown=rows.slice(0,24), max=Math.max(...shown.map(r=>r[state.metric]||0),.0001);
     const totalSum = rateMetrics.has(state.metric) ? 0 : shown.reduce((s, r) => s + Number(r[state.metric] || 0), 0);
-    $('explore-chart').innerHTML=`<p class="chart-notice">${rows.length>24?ui('图表展示前 24 项，全部结果见表格。'):ui('悬浮或聚焦查看 Token、续跑次数与金额。')}${moneyMetrics.has(state.metric)?ui(' 未计价不等于零消耗。'):''}</p><div class="bar-list">${shown.map((r,i)=>{const customCol=barColorFor(state.dimension,r.key,i);const shareText=totalSum>0?`<small class="bar-share">${percent((r[state.metric]||0)/totalSum)}</small>`:'';return `<button class="bar-row" ${state.dimension==='project'?`data-project="${esc(r.key)}"`:state.dimension==='model'?`data-model="${esc(r.key)}"`:state.dimension==='agent_tool'?`data-tool-filter="${esc(r.key)}"`:state.dimension==='device'?`data-device-filter="${esc(r.key)}"`:''} ${tip(r.label,r)}><span class="bar-label-cell">${customCol?`<i class="bar-dot" style="background:${customCol}"></i>`:''}<span>${esc(r.label)}</span></span><span class="track"><i class="fill" style="width:${Math.max(0,(r[state.metric]||0)/max*100)}%;${customCol?`background:${customCol}`:''}"></i></span><span class="bar-value ${moneyMetrics.has(state.metric)&&!r.known_price_calls?'unpriced':''}">${metricText(r,state.metric)}${shareText}</span></button>`;}).join('')}</div>`;
+    $('explore-chart').innerHTML=`<p class="chart-notice">${rows.length>24?ui('图表展示前 24 项，全部结果见表格。'):ui('悬浮或聚焦查看 Token、续跑次数与金额。')}${moneyMetrics.has(state.metric)?ui(' 未计价不等于零消耗。'):''}</p><div class="bar-list">${shown.map((r,i)=>{const customCol=barColorFor(state.dimension,r.key,i);const shareText=totalSum>0?`<small class="bar-share">${percent((r[state.metric]||0)/totalSum)}</small>`:'';return `<button class="bar-row" ${state.dimension==='project'?`data-project="${esc(r.key)}"`:state.dimension==='model'?`data-model="${esc(r.key)}"`:state.dimension==='model_family'?`data-family-jump="${esc(r.key)}"`:state.dimension==='agent_tool'?`data-tool-filter="${esc(r.key)}"`:state.dimension==='device'?`data-device-filter="${esc(r.key)}"`:''} ${tip(r.label,r)}><span class="bar-label-cell">${customCol?`<i class="bar-dot" style="background:${customCol}"></i>`:''}<span>${esc(r.label)}</span></span><span class="track"><i class="fill" style="width:${Math.max(0,(r[state.metric]||0)/max*100)}%;${customCol?`background:${customCol}`:''}"></i></span><span class="bar-value ${moneyMetrics.has(state.metric)&&!r.known_price_calls?'unpriced':''}">${metricText(r,state.metric)}${shareText}</span></button>`;}).join('')}</div>`;
   }
   function heatGroups() {
     const grouped=new Map();current.forEach(r=>{const key=weekday(r.day)+'-'+(r.hour??ui('未知'));if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r);});
@@ -719,7 +782,12 @@
       const allMap = new Map(group(records, 'agent_tool').map(g => [g.key, g]));
       const rangeMap = new Map(group(current, 'agent_tool').map(g => [g.key, g]));
       const graphTools = new Map((report.agent_graph?.tools || []).map(x => [x.id, x]));
-      $('methods-tools').innerHTML = Object.values(toolMeta).map(meta => {
+      const orderedTools = Object.values(toolMeta).slice().sort((a, b) => {
+        const aActive = Number(Boolean(allMap.get(a.id) || graphTools.get(a.id)));
+        const bActive = Number(Boolean(allMap.get(b.id) || graphTools.get(b.id)));
+        return bActive - aActive;
+      });
+      $('methods-tools').innerHTML = orderedTools.map(meta => {
         const all = allMap.get(meta.id), scoped = rangeMap.get(meta.id), gt = graphTools.get(meta.id);
         const active = Boolean(all || gt);
         return `<div class="tool-card static ${active ? 'connected' : 'standby'}" style="--tool-color:${meta.color}">` +
@@ -753,7 +821,7 @@
   function navigate(page) {if(!pageNames[page])return;closeDateEditor(false);$('global-filter-menu').open=false;state.page=page;render();window.scrollTo({top:0});}
   function drillProject(key) {if(!state.detail)state.returnProject=state.project;state.project=key;state.detail=true;state.page='projects';render();window.scrollTo({top:0});}
   function applyPreset(name) {
-    const presets={project:['project','estimated_cost_usd','desc'],tools:['agent_tool','total_tokens','desc'],devices:['device','total_tokens','desc'],cache:['project','token_cache_hit_rate','asc'],trend:['day','total_tokens','natural'],heatmap:['heatmap','total_tokens','natural'],agents:['agent_type','total_tokens','desc'],unknown:['model','unknown_price_tokens','desc']};
+    const presets={project:['project','estimated_cost_usd','desc'],tools:['agent_tool','total_tokens','desc'],families:['model_family','total_tokens','desc'],devices:['device','total_tokens','desc'],cache:['project','token_cache_hit_rate','asc'],trend:['day','total_tokens','natural'],heatmap:['heatmap','total_tokens','natural'],agents:['agent_type','total_tokens','desc'],unknown:['model','unknown_price_tokens','desc']};
     if(!presets[name])return;
     [state.dimension,state.metric,state.sort]=presets[name];state.preset=name;state.page='explore';state.pageIndex=0;render();
   }
@@ -787,6 +855,9 @@
     if(target.dataset.deviceFilter){state.device=state.device===target.dataset.deviceFilter?'':target.dataset.deviceFilter;state.pageIndex=0;render();return;}
     if(target.dataset.toolFilter){state.tool=state.tool===target.dataset.toolFilter?'':target.dataset.toolFilter;state.pageIndex=0;render();return;}
     if(target.dataset.project){drillProject(target.dataset.project);return;}
+    if(target.dataset.familyFilter){selectedFamily=selectedFamily===target.dataset.familyFilter?'':target.dataset.familyFilter;renderModels();return;}
+    if(target.dataset.familyJump){selectedFamily=target.dataset.familyJump;state.page='models';render();window.scrollTo({top:0});return;}
+    if(target.id==='clear-model-family'){selectedFamily='';renderModels();return;}
     if(target.dataset.model){state.model=target.dataset.model;state.page='models';render();window.scrollTo({top:0});return;}
     if(target.dataset.trend){state.trend=target.dataset.trend;render();return;}
     if(target.dataset.preset){applyPreset(target.dataset.preset);return;}
@@ -820,7 +891,7 @@
     if(dayCount(start,end)>36600){dateError='请选择 100 年以内的日期范围';$('date-error').textContent=ui(dateError);return;}
     dateError='';dateEditing=false;state.start=start;state.end=end;state.scope='custom';state.pageIndex=0;render();$('edit-date-range').focus();
   });
-  $('reset-filters').addEventListener('click',()=>{closeDateEditor();$('global-filter-menu').open=false;state.start=report.start;state.end=report.end;state.scope=Object.keys(scopes).find(k=>scopes[k][0]===state.start&&scopes[k][1]===state.end)||'custom';state.device='';state.tool='';state.project='';state.model='';state.detail=false;state.returnProject='';state.search='';state.pageIndex=0;dateError='';render();$('global-filter-menu').querySelector('summary').focus();});
+  $('reset-filters').addEventListener('click',()=>{closeDateEditor();$('global-filter-menu').open=false;state.start=report.start;state.end=report.end;state.scope=Object.keys(scopes).find(k=>scopes[k][0]===state.start&&scopes[k][1]===state.end)||'custom';state.device='';state.tool='';state.project='';state.model='';selectedFamily='';state.detail=false;state.returnProject='';state.search='';state.pageIndex=0;dateError='';render();$('global-filter-menu').querySelector('summary').focus();});
   if ($('trigger-cloud-sync')) {
     $('trigger-cloud-sync').addEventListener('click', async () => {
       if (cloudSyncPending) return;

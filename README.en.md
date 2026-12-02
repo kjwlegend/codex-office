@@ -1,16 +1,16 @@
-# Codex Office
+# Agent Office
 
-> Watch your multi-tool AI agents work together. Know what every token costs.
+> Watch your multi-tool AI agents work together. Know what every token costs. *(Formerly Codex Office)*
 
-[中文](README.md) · English · [User guide](docs/usage.en.md) · [Releases](https://github.com/kjwlegend/codex-office/releases) · [MIT](LICENSE)
+[中文](README.md) · English · [User guide](docs/usage.en.md) · [Releases](https://github.com/kjwlegend/agent-office/releases) · [MIT](LICENSE)
 
 **See AI collaboration across tools, spot tasks that need your attention, and track token spend in one local workspace.**
 
-Codex Office automatically discovers local, read-only records from **Codex, Claude Code, Gemini CLI, Antigravity, Cursor, and OpenCode**, brings every agent, chat, and subagent into an interactive **2D Pixel Studio** and **3D Office**, and breaks down tokens, cache hits, and API-equivalent estimates by tool, project, model, and time.
+Agent Office automatically discovers default local, read-only records from **Codex, Claude Code, Gemini CLI, Antigravity, Cursor, OpenCode, Oh My Pi, pi, DeepSeek Harness, Grok, and ZCode**, brings every agent, chat, and subagent into an interactive **2D Pixel Studio** and **3D Office**, and breaks down tokens, cache hits, and API-equivalent estimates across tools, projects, **9 model families (GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen)**, models, and time.
 
 ## Supported AI Agent Tools
 
-Local telemetry is automatically discovered at startup in strict read-only mode (no extra API keys, no sign-in, no cloud uploads, and conversation bodies are never stored):
+Local telemetry is automatically discovered at startup from default directories in strict read-only mode (no extra API keys, no sign-in, no cloud uploads, and conversation bodies are never stored):
 
 | Agent Tool | Auto-discovered Path | Usage & Pricing Telemetry | Visual Office / Subagent Graph |
 | --- | --- | --- | --- |
@@ -20,10 +20,15 @@ Local telemetry is automatically discovered at startup in strict read-only mode 
 | **Antigravity** (Google) | `~/.gemini/antigravity`, `~/.gemini/antigravity-cli` | Tokens, cache reads, Neon/Hydrogen model pricing | Main sessions, subagent orchestration & live status |
 | **Cursor** | `~/.cursor` | Local agent transcripts & tracking stats | Session activity & project mapping |
 | **OpenCode** | `~/.local/share/opencode` | Local SQLite session & token telemetry | Session activity & project mapping |
+| **Oh My Pi** | `~/.omp` | JSONL sessions, cache reads/writes, reasoning tokens & multi-provider pricing | Session activity, parent-child links & project mapping |
+| **pi** | `~/.pi` | JSONL sessions, `usage`/`compaction` events & multi-provider pricing | Session activity, parent-child links & project mapping |
+| **DeepSeek Harness** | `~/.dsh` | Multi-frame `.jsonl.zstd` / `.jsonl` streaming & projection caches | Session activity, reasoning effort & project mapping |
+| **Grok** (xAI) | `~/.grok` | Session streams, `signals.json` & deduplicated `unified.jsonl` | Session activity & project mapping |
+| **ZCode** (Zhipu) | `~/.zcode` | Session & CLI execution JSON/JSONL records with GLM & multi-model pricing | Session activity & project mapping |
 
 ## New 2D Pixel Studio: Multi-Agent Workspace & Character Conversations
 
-![Codex Office 2D Pixel Studio (Cozy Studio) with fictional projects and multi-tool agents](docs/images/pixel-cozy.en.png)
+![Agent Office 2D Pixel Studio (Cozy Studio) with fictional projects and multi-tool agents](docs/images/pixel-cozy.en.png)
 
 The new **2D Pixel Studio** puts agents from every tool into color-coded outfits working side by side inside a lively pixel studio:
 
@@ -35,17 +40,17 @@ The new **2D Pixel Studio** puts agents from every tool into color-coded outfits
 - **Playful studio details & effects:** floating anti-gravity halos for Antigravity agents, dual-monitor desks for main agents, customizable human/cow/horse pixel characters, live wall clocks, blinking server racks, flowing cable data packets, and an interactive roaming **office tabby cat**.
 - **Multi-tool filter pills:** filter the studio floor by Codex, Claude Code, Gemini CLI, Antigravity, Cursor, or OpenCode in one click.
 
-![Codex Office 2D Pixel Studio (Cyber Night with Office Dialogue Radio) using fictional data](docs/images/pixel-cyber.en.png)
+![Agent Office 2D Pixel Studio (Cyber Night with Office Dialogue Radio) using fictional data](docs/images/pixel-cyber.en.png)
 
 ## 3D Office, Single Cells & 2D Relationship Graph
 
-![Codex Office 3D virtual office with fictional projects and multi-tool agents](docs/images/office.en.png)
+![Agent Office 3D virtual office with fictional projects and multi-tool agents](docs/images/office.en.png)
 
 Alongside Pixel Studio, the workspace continues to ship upgraded **3D Office**, **Single cells (Prison)**, and **2D Graph** views—now enhanced with color-coded multi-tool chips, warmer studio lighting, adaptive quality, active-branch link tracing, a **Needs my attention** queue, and per-character visual customization.
 
 ## Modern Usage Analytics: Clear Multi-Tool Token Accounting
 
-![Codex Office usage overview with fictional multi-tool data](docs/images/overview.en.png)
+![Agent Office usage overview with fictional multi-tool data](docs/images/overview.en.png)
 
 Refined through three full layout and aesthetic iterations, all six pages (Overview, Agent canvas, Projects, Models, Explore, Data & methodology) share a cohesive modern studio design, semantic provider colors, and synchronized date, tool, project, and model filters:
 
@@ -55,27 +60,29 @@ Refined through three full layout and aesthetic iterations, all six pages (Overv
 | **Subscriptions & quotas** | Auto-reads Codex `rate_limits` and official Antigravity CLI (`agy`) quotas with multi-window reset countdowns, empirical cycle-calibrated remaining-token estimates, and an S3 / R2 / Aliyun OSS multi-device aggregation panel. |
 | **Agent canvas** | Switch seamlessly between 2D Pixel Studio, 3D Office, Single cells, and 2D Graph to inspect cross-tool work, character banter, and items needing attention. |
 | **Projects & details** | Review active project summaries, multi-tool pill badges, and sparklines, then drill down into per-project daily trends and model mix. |
-| **Models** | Compare models across providers (OpenAI / Anthropic / Google / Antigravity) with semantic colors, token share bars, and main vs. subagent breakdown. |
-| **Explore** | Start from 8 presets including **Tool comparison** and **Device comparison**, or combine **19 dimensions** (device, agent tool, provider, reasoning effort, weekday × hour heatmap, and more) across charts and tables. |
-| **Data & methodology** | Check connection status and local paths for all 6 agent tools, pricing coverage, unpriced models, and exact calculation formulas. |
+| **Models** | Inspect **9 model families (GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen)** via an interactive breakdown bar and family filter pills, plus per-model cards and main vs. subagent shares. |
+| **Explore** | Start from 9 presets including **Tool comparison**, **Model family**, and **Device comparison**, or combine **20 dimensions** (device, agent tool, model family, provider, reasoning effort, weekday × hour heatmap, and more) across charts and tables. |
+| **Data & methodology** | Check connection status and default local paths for all 11 agent tools, pricing coverage, unpriced models, and exact calculation formulas. |
 
 *All preview screenshots use fictional projects (Coffee Shop / Orbit Notes), invented agents, and synthetic usage data.*
 
-## What's New in v0.4.4
+## What's New in v0.5.0
 
-- **Eliminated High-CPU Full-Table Scans on Multi-GB `thread_history_*.sqlite`:**
-  - **Change-Gated Indexed Incremental Observation:** checks SQLite + WAL header signatures before opening Codex databases (zero SQLite opens when unchanged); on writes, diffs `thread_history_projection_state` to query only changed threads via B-tree indexes and `first_user_item_id` primary-key lookups, and tracks inter-thread MCP links (`create_thread` / `fork_thread` / `send_message_to_thread`) incrementally from the current watermark using `rowid` and `updated_at_ordinal` (never scanning multi-GB historical `thread_items`).
-  - **Multi-Provider Transcript Caching & Head/Tail Seeking:** added `(inode, size, mtime_ns)` and SQLite signature caching plus bounded head/tail JSONL seeking across Antigravity, Claude Code, Gemini CLI, Cursor, and OpenCode collectors.
-  - **Change-Driven SSE Push + `ETag` / `304` + Adaptive Backoff:** added `/api/agents/stream` real-time push and `ETag` / `304 Not Modified` conditional responses on `/api/agents`, with automatic idle poll backoff and clean disconnect on tab hide or page switch.
-- **Built on v0.4.3:** keeps resculpted Blender 5.2 3D coworkers, Daylight/Cyber Night 3D Studio, docked Studio Inspector, 3-column Subscriptions & Quotas, S3/R2/OSS cloud sync, and unified 6-tool read-only observation.
+- **Rebranded as Agent Office:** updated product branding, icons, bilingual guides, and repository links to **Agent Office** (`kjwlegend/agent-office`) while keeping existing local databases, R2 sync prefixes, and browser preferences seamlessly compatible.
+- **11 AI Agent Tools Supported Out of the Box:** expanded beyond Codex, Claude Code, Gemini CLI, Antigravity, Cursor, and OpenCode with read-only default-path collectors, live office observation, and dedicated 2D Pixel Studio & 3D Office styling for **Oh My Pi (`~/.omp`), pi (`~/.pi`), DeepSeek Harness (`~/.dsh`, including multi-frame `.jsonl.zstd` streaming), Grok (`~/.grok`), and ZCode (`~/.zcode`)**.
+- **9 Model Families & Upgraded 2026 Pricing Engine:**
+  - Unified classification and color palettes across **GPT, Claude, Gemini, Grok, Step, DeepSeek, GLM, Kimi, and Qwen**;
+  - Added an interactive **Model Family Breakdown** bar and clickable family filter pills on the Models page, plus a **`Model family`** dimension and preset in Explore;
+  - Upgraded `PriceBook` route-prefix/tag/effort normalization and per-model long-context thresholds (200K for Claude & Grok, 272K for OpenAI), covering 2026 releases including Grok 4.7, DeepSeek V4, GLM-5.3, Kimi K3.1, Qwen 3.8, and Step 5.
+- **Built on v0.4.x:** includes v0.4.4's change-gated indexed incremental cache & SSE push stream (eliminating multi-GB full-table scan CPU spikes), the Blender 5.2 resculpted 3D Office with Daylight/Cyber Night lighting, docked Studio Inspector, 3-column Subscriptions & Quotas dashboard (`agy` CLI probe), and S3 / Cloudflare R2 / Aliyun OSS multi-device cloud sync.
 
 ## Quick start
 
 You need **Python 3.10+**, available timezone data, and a modern browser. Startup automatically scans local records from installed agent tools in read-only mode. 3D scenes use WebGL2, while the default 2D Pixel Studio and 2D Graph work cleanly without WebGL2.
 
 ```bash
-git clone https://github.com/kjwlegend/codex-office.git
-cd codex-office
+git clone https://github.com/kjwlegend/agent-office.git
+cd agent-office
 cp config.example.json config.json
 python3 codex_usage.py serve --port 8766
 ```
@@ -92,4 +99,4 @@ The project uses Python's standard library, plain HTML / CSS / JavaScript, and l
 
 ## License
 
-[MIT License](LICENSE). Three.js uses its [upstream MIT license](dashboard/vendor/three-LICENSE.txt). Codex Office is an independent community project with no official affiliation with OpenAI, Anthropic, or Google.
+[MIT License](LICENSE). Three.js uses its [upstream MIT license](dashboard/vendor/three-LICENSE.txt). Agent Office is an independent community project with no official affiliation with OpenAI, Anthropic, or Google.

@@ -7,6 +7,11 @@ Supports:
 - Antigravity (~/.gemini/antigravity, ~/.gemini/antigravity-cli)
 - Cursor (~/.cursor)
 - OpenCode (~/.local/share/opencode)
+- Oh My Pi (~/.omp/agent/sessions)
+- pi (~/.pi/agent/sessions)
+- DeepSeek Harness (~/.dsh/sessions)
+- Grok (~/.grok/sessions, ~/.grok/logs/unified.jsonl)
+- ZCode (~/.zcode/sessions, ~/.zcode/cli/exec)
 
 All external tool databases and logs are opened strictly read-only. Only safe
 metadata, token counters, status, and short redacted task excerpts (live API
@@ -20,7 +25,9 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
+import subprocess
 import threading
 import time
 from contextlib import contextmanager
@@ -74,9 +81,45 @@ AGENT_TOOL_META: dict[str, dict[str, str]] = {
         "provider": "opencode",
         "color": "#f59e0b",
     },
+    "oh_my_pi": {
+        "id": "oh_my_pi",
+        "label": "Oh My Pi",
+        "short": "OMP",
+        "provider": "multi",
+        "color": "#ec4899",
+    },
+    "pi": {
+        "id": "pi",
+        "label": "pi",
+        "short": "pi",
+        "provider": "multi",
+        "color": "#8b5cf6",
+    },
+    "deepseek_harness": {
+        "id": "deepseek_harness",
+        "label": "DeepSeek Harness",
+        "short": "DSH",
+        "provider": "deepseek",
+        "color": "#2563eb",
+    },
+    "grok": {
+        "id": "grok",
+        "label": "Grok",
+        "short": "Grok",
+        "provider": "xai",
+        "color": "#334155",
+    },
+    "zcode": {
+        "id": "zcode",
+        "label": "ZCode",
+        "short": "ZCode",
+        "provider": "zhipu",
+        "color": "#14b8a6",
+    },
 }
 
 ALL_AGENT_TOOLS = tuple(AGENT_TOOL_META.keys())
+MODEL_FAMILY_ORDER = ("GPT", "Claude", "Gemini", "Grok", "Step", "DeepSeek", "GLM", "Kimi", "Qwen", "Other")
 FRESH_SECONDS = 300
 
 TOOL_ACTIVITY_MAP = {
@@ -121,21 +164,74 @@ def tool_label(tool_id: str) -> str:
     return AGENT_TOOL_META.get(tool_id, {}).get("label", tool_id or "Unknown")
 
 
+_GPT_RE = re.compile(r"(?:^|[-_./:])(?:gpt|o1|o3|o4|codex|chat-latest)(?:[-_./:0-9]|$)")
+_STEP_RE = re.compile(r"(?:^|[-_./:])step(?=[-_.0-9]|$)")
+_GLM_RE = re.compile(r"(?:^|[-_./:])(?:chat)?glm(?=[-_.0-9]|$)")
+
+
+def _clean_model_for_classify(model: str) -> str:
+    raw = (model or "").strip().lower()
+    if "/" in raw:
+        raw = raw.rsplit("/", 1)[-1]
+    if ":" in raw:
+        raw = raw.split(":", 1)[0]
+    if raw.startswith("cursor-"):
+        raw = raw[len("cursor-"):]
+    return raw
+
+
+def infer_model_family(model: str) -> str:
+    """Classify a model identifier into one of the 9 canonical model families or Other."""
+    full = (model or "").strip().lower()
+    clean = _clean_model_for_classify(full)
+    if not clean or clean in {"unknown", "default"}:
+        return "Other"
+    if any(tok in clean for tok in ("claude", "sonnet", "opus", "haiku")):
+        return "Claude"
+    if any(tok in clean for tok in ("gemini", "gemma")):
+        return "Gemini"
+    if "grok" in clean:
+        return "Grok"
+    if "deepseek" in clean or "deepseek" in full:
+        return "DeepSeek"
+    if _GLM_RE.search(clean) or "codegeex" in clean:
+        return "GLM"
+    if "kimi" in clean or "moonshot" in clean or "moonshot" in full:
+        return "Kimi"
+    if "qwen" in clean or "qwq" in clean:
+        return "Qwen"
+    if _STEP_RE.search(clean) or "stepfun" in full:
+        return "Step"
+    if _GPT_RE.search(clean):
+        return "GPT"
+    return "Other"
+
+
 def infer_model_provider(model: str, default: str = "unknown") -> str:
+    family = infer_model_family(model)
+    mapping = {
+        "Claude": "anthropic",
+        "Gemini": "google",
+        "GPT": "openai",
+        "Grok": "xai",
+        "Step": "stepfun",
+        "DeepSeek": "deepseek",
+        "GLM": "zhipu",
+        "Kimi": "moonshot",
+        "Qwen": "qwen",
+    }
+    if family in mapping:
+        return mapping[family]
     lower = (model or "").lower()
-    if any(tok in lower for tok in ("claude", "sonnet", "opus", "haiku", "anthropic")):
+    if "anthropic" in lower:
         return "anthropic"
-    if any(tok in lower for tok in ("gemini", "gemma", "palm", "google")):
+    if "google" in lower or "palm" in lower:
         return "google"
-    if any(tok in lower for tok in ("gpt-", "o1", "o3", "o4", "codex", "openai")):
+    if "openai" in lower:
         return "openai"
-    if any(tok in lower for tok in ("deepseek",)):
-        return "deepseek"
-    if any(tok in lower for tok in ("qwen",)):
-        return "qwen"
-    if any(tok in lower for tok in ("kimi", "moonshot")):
-        return "moonshot"
-    if any(tok in lower for tok in ("glm", "zhipu")):
+    if "xai" in lower:
+        return "xai"
+    if "zhipu" in lower or "zai" in lower:
         return "zhipu"
     return default
 
@@ -396,10 +492,15 @@ def default_agent_sources(
     antigravity_home: Path | None = None,
     cursor_home: Path | None = None,
     opencode_home: Path | None = None,
+    oh_my_pi_home: Path | None = None,
+    pi_home: Path | None = None,
+    deepseek_harness_home: Path | None = None,
+    grok_home: Path | None = None,
+    zcode_home: Path | None = None,
     config: dict[str, Any] | None = None,
     include_others: bool = True,
 ) -> dict[str, list[Path]]:
-    """Return discovered root directories for each agent tool."""
+    """Return discovered default root directories for each agent tool."""
     cfg_sources = (config or {}).get("agent_sources") or {}
     if not isinstance(cfg_sources, dict):
         cfg_sources = {}
@@ -426,6 +527,11 @@ def default_agent_sources(
             ("antigravity", antigravity_home),
             ("cursor", cursor_home),
             ("opencode", opencode_home),
+            ("oh_my_pi", oh_my_pi_home),
+            ("pi", pi_home),
+            ("deepseek_harness", deepseek_harness_home),
+            ("grok", grok_home),
+            ("zcode", zcode_home),
         ):
             if explicit is not None:
                 sources[tool] = [explicit.expanduser()]
@@ -449,6 +555,13 @@ def default_agent_sources(
     sources["opencode"] = expand_paths(
         opencode_home, "opencode", ("OPENCODE_DATA_DIR",), ("~/.local/share/opencode",)
     )
+    sources["oh_my_pi"] = [oh_my_pi_home.expanduser()] if oh_my_pi_home is not None else [Path("~/.omp").expanduser()]
+    sources["pi"] = [pi_home.expanduser()] if pi_home is not None else [Path("~/.pi").expanduser()]
+    sources["deepseek_harness"] = (
+        [deepseek_harness_home.expanduser()] if deepseek_harness_home is not None else [Path("~/.dsh").expanduser()]
+    )
+    sources["grok"] = [grok_home.expanduser()] if grok_home is not None else [Path("~/.grok").expanduser()]
+    sources["zcode"] = [zcode_home.expanduser()] if zcode_home is not None else [Path("~/.zcode").expanduser()]
     return sources
 
 
@@ -2054,6 +2167,1437 @@ def _status_label(status: str) -> str:
     }.get(status, "状态待确认")
 
 
+def _split_provider_model(raw_model: str, explicit_provider: str = "") -> tuple[str, str]:
+    """Split 'provider/model' strings cleanly while preserving clean model IDs."""
+    text = str(raw_model or "").strip()
+    prov = str(explicit_provider or "").strip()
+    if "/" in text:
+        prefix, rest = text.split("/", 1)
+        if not prov:
+            prov = prefix.strip()
+        # Keep only the final segment for nested gateway routes like openrouter/deepseek/deepseek-r1.
+        model_id = rest.rsplit("/", 1)[-1].strip() or text
+        return prov, model_id
+    return prov, text
+
+
+def _normalize_generic_usage(
+    usage: Any,
+    *,
+    uncached_input_default: bool = False,
+) -> tuple[int, int, int, int, int, int] | None:
+    """Normalize diverse provider/tool token usage dicts into Agent Office's unified counters.
+
+    Returns (input_tokens, cached_input_tokens, cache_write_input_tokens,
+             output_tokens, reasoning_output_tokens, total_tokens) or None when empty.
+    """
+    if not isinstance(usage, dict):
+        return None
+    prompt_details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
+    completion_details = usage.get("completion_tokens_details") or usage.get("output_tokens_details") or {}
+    if not isinstance(prompt_details, dict):
+        prompt_details = {}
+    if not isinstance(completion_details, dict):
+        completion_details = {}
+
+    has_uncached_key = any(k in usage and usage.get(k) is not None for k in ("uncachedInputTokens", "uncached_input_tokens"))
+    uncached_explicit = _safe_int(
+        usage.get("uncachedInputTokens") if usage.get("uncachedInputTokens") is not None else usage.get("uncached_input_tokens")
+    )
+    raw_in = _safe_int(
+        next(
+            (
+                usage.get(k)
+                for k in ("inputTokens", "input_tokens", "prompt_tokens", "promptTokens", "input")
+                if usage.get(k) is not None
+            ),
+            0,
+        )
+    )
+    cache_read = _safe_int(
+        next(
+            (
+                usage.get(k)
+                for k in (
+                    "cacheReadTokens",
+                    "cache_read_input_tokens",
+                    "cache_read_tokens",
+                    "cacheRead",
+                    "prompt_cache_hit_tokens",
+                    "cached_input_tokens",
+                    "cached_tokens",
+                    "cachedTokens",
+                )
+                if usage.get(k) is not None
+            ),
+            prompt_details.get("cached_tokens") or prompt_details.get("cache_read_tokens") or 0,
+        )
+    )
+    cache_write = _safe_int(
+        next(
+            (
+                usage.get(k)
+                for k in (
+                    "cacheWriteTokens",
+                    "cache_write_input_tokens",
+                    "cache_creation_input_tokens",
+                    "cache_write_tokens",
+                    "cacheWrite",
+                )
+                if usage.get(k) is not None
+            ),
+            prompt_details.get("cache_write_tokens") or 0,
+        )
+    )
+    out = _safe_int(
+        next(
+            (
+                usage.get(k)
+                for k in ("outputTokens", "output_tokens", "completion_tokens", "completionTokens", "output")
+                if usage.get(k) is not None
+            ),
+            0,
+        )
+    )
+    reasoning = _safe_int(
+        next(
+            (
+                usage.get(k)
+                for k in ("reasoningTokens", "reasoning_output_tokens", "reasoning_tokens", "reasoning")
+                if usage.get(k) is not None
+            ),
+            completion_details.get("reasoning_tokens") or 0,
+        )
+    )
+    total = _safe_int(
+        next((usage.get(k) for k in ("totalTokens", "total_tokens") if usage.get(k) is not None), 0)
+    )
+
+    if has_uncached_key:
+        total_in = uncached_explicit + cache_read + cache_write
+    elif uncached_input_default:
+        total_in = raw_in + cache_read + cache_write
+    elif total > 0 and (cache_read > 0 or cache_write > 0) and (raw_in + cache_read + cache_write + out) == total:
+        total_in = raw_in + cache_read + cache_write
+    else:
+        total_in = max(raw_in, cache_read + cache_write)
+
+    cached = min(cache_read, total_in)
+    cwrite = min(cache_write, max(0, total_in - cached))
+    total = max(total, total_in + out)
+    if total <= 0:
+        return None
+    return total_in, cached, cwrite, out, min(reasoning, out) if out else reasoning, total
+
+
+def _extract_text_preview(content: Any, length: int = 140) -> str:
+    if isinstance(content, str):
+        return _brief(content, length)
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("type") in (None, "text", "input_text", "output_text"):
+                val = item.get("text") or item.get("content") or ""
+                if val:
+                    parts.append(str(val))
+        return _brief(" ".join(parts), length)
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# 6 & 7. Oh My Pi (~/.omp) & pi (~/.pi)
+# ---------------------------------------------------------------------------
+
+def _discover_pi_family_files(roots: list[Path]) -> list[Path]:
+    found: list[Path] = []
+    seen: set[Path] = set()
+    for root in roots:
+        for base in (root / "agent" / "sessions", root / "sessions"):
+            if not base.is_dir():
+                continue
+            for path in sorted(base.rglob("*.jsonl")):
+                if path.name.startswith(".") or ".lock" in path.name:
+                    continue
+                try:
+                    resolved = path.resolve()
+                except OSError:
+                    continue
+                if resolved not in seen and path.is_file():
+                    seen.add(resolved)
+                    found.append(path)
+    return found
+
+
+def scan_pi_family_file(
+    conn: sqlite3.Connection,
+    path: Path,
+    tool_id: str,
+    tz: ZoneInfo,
+    scan_version: int,
+) -> tuple[bool, int, int, int]:
+    unchanged, stat = _file_unchanged(conn, path, scan_version)
+    if unchanged:
+        return False, 0, 0, 0
+
+    conn.execute("DELETE FROM usage_events WHERE file_path = ?", (str(path),))
+    fallback_day = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).astimezone(tz).date()
+    events = 0
+    invalid = 0
+    bytes_read = 0
+    line_no = 0
+    session_id = path.stem
+    cwd = "unknown"
+    model = "unknown"
+    model_provider = ""
+    reasoning_effort = "unknown"
+
+    with path.open("rb") as handle:
+        for raw in handle:
+            line_no += 1
+            bytes_read += len(raw)
+            try:
+                rec = json.loads(raw)
+            except (ValueError, UnicodeDecodeError):
+                invalid += 1
+                continue
+            if not isinstance(rec, dict):
+                continue
+
+            rec_type = str(rec.get("type") or "")
+            if rec_type == "session":
+                if rec.get("id"):
+                    session_id = str(rec["id"])
+                if rec.get("cwd"):
+                    cwd = str(rec["cwd"])
+                continue
+            if rec_type == "thinking_level_change":
+                lvl = str(rec.get("thinkingLevel") or "").strip().lower()
+                if lvl:
+                    reasoning_effort = lvl
+                continue
+            if rec_type == "model_change":
+                if rec.get("modelId"):
+                    prov, mid = _split_provider_model(str(rec["modelId"]), str(rec.get("provider") or ""))
+                else:
+                    prov, mid = _split_provider_model(str(rec.get("model") or ""), str(rec.get("provider") or ""))
+                if mid:
+                    model = mid
+                if prov:
+                    model_provider = prov
+                continue
+
+            usage_obj = None
+            rec_model = model
+            rec_prov = model_provider
+            ts_val = rec.get("timestamp")
+            if rec_type == "message":
+                msg = rec.get("message")
+                if not isinstance(msg, dict) or msg.get("role") != "assistant":
+                    continue
+                usage_obj = msg.get("usage")
+                if msg.get("model"):
+                    p, m = _split_provider_model(str(msg["model"]), str(msg.get("provider") or ""))
+                    if m:
+                        rec_model = m
+                        model = m
+                    if p:
+                        rec_prov = p
+                        model_provider = p
+                elif msg.get("provider"):
+                    rec_prov = str(msg["provider"])
+                ts_val = msg.get("timestamp") or ts_val
+            elif rec_type in ("usage", "compaction", "branch_summary"):
+                usage_obj = rec.get("usage")
+                if rec.get("model"):
+                    p, m = _split_provider_model(str(rec["model"]), str(rec.get("provider") or ""))
+                    if m:
+                        rec_model = m
+                    if p:
+                        rec_prov = p
+            else:
+                continue
+
+            normalized = _normalize_generic_usage(usage_obj, uncached_input_default=True)
+            if not normalized:
+                continue
+            total_in, cached, cwrite, out, reasoning, total = normalized
+            day_str, local_hour, weekday, ts_iso = _local_dims(ts_val, tz, fallback_day)
+            _insert_event(
+                conn,
+                file_path=str(path),
+                line_no=line_no,
+                timestamp=ts_iso or fallback_day.isoformat() + "T00:00:00+00:00",
+                day=day_str,
+                local_hour=local_hour,
+                weekday=weekday,
+                cwd=cwd,
+                model=rec_model,
+                session_id=f"{tool_id}:{session_id}",
+                originator=tool_id,
+                source_surface="cli",
+                cli_version=tool_id,
+                reasoning_effort=infer_reasoning_effort(rec_model, reasoning_effort),
+                agent_type="main",
+                agent_nickname="",
+                model_provider=rec_prov or infer_model_provider(rec_model, tool_id),
+                agent_tool=tool_id,
+                input_tokens=total_in,
+                cached_input_tokens=cached,
+                cache_write_input_tokens=cwrite,
+                output_tokens=out,
+                reasoning_output_tokens=reasoning,
+                total_tokens=total,
+            )
+            events += 1
+
+    _save_file_record(
+        conn, path, stat, stat.st_size, line_no, {"tool": tool_id, "session_id": session_id}, scan_version
+    )
+    return True, events, invalid, bytes_read
+
+
+def collect_pi_family_nodes(
+    roots: list[Path],
+    tool_id: str,
+    resolver,
+    now: float,
+    include_task_excerpt: bool = False,
+) -> tuple[list[dict], list[dict]]:
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    files = _discover_pi_family_files(roots)
+    recent = sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[:40]
+    label = tool_label(tool_id)
+    pending_parents: list[tuple[str, str]] = []
+    id_set: set[str] = set()
+
+    for path in recent:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        session_id = path.stem
+        parent_session = ""
+        cwd = "unknown"
+        title = ""
+        first_user = ""
+        model = "unknown"
+        reasoning_effort = "unknown"
+        last_role = ""
+        last_stop = ""
+        last_tool = ""
+        created_at = getattr(stat, "st_birthtime", stat.st_mtime)
+        last_ts = stat.st_mtime
+
+        try:
+            with path.open("rb") as handle:
+                lines = handle.readlines()
+        except OSError:
+            continue
+
+        sample = lines[:40] + (lines[-20:] if len(lines) > 40 else [])
+        for raw in sample:
+            try:
+                rec = json.loads(raw)
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if not isinstance(rec, dict):
+                continue
+            rt = str(rec.get("type") or "")
+            parsed_ts = _parse_ts(rec.get("timestamp"))
+            if parsed_ts:
+                last_ts = max(last_ts, parsed_ts.timestamp())
+            if rt == "session":
+                if rec.get("id"):
+                    session_id = str(rec["id"])
+                if rec.get("cwd"):
+                    cwd = str(rec["cwd"])
+                if rec.get("parentSession"):
+                    parent_session = str(rec["parentSession"])
+                if parsed_ts:
+                    created_at = parsed_ts.timestamp()
+            elif rt == "title" and rec.get("title"):
+                title = _brief(rec["title"], 180)
+            elif rt == "thinking_level_change" and rec.get("thinkingLevel"):
+                reasoning_effort = str(rec["thinkingLevel"]).lower()
+            elif rt == "model_change":
+                _, mid = _split_provider_model(str(rec.get("modelId") or rec.get("model") or ""))
+                if mid:
+                    model = mid
+            elif rt == "message":
+                msg = rec.get("message")
+                if not isinstance(msg, dict):
+                    continue
+                role = str(msg.get("role") or "")
+                if role:
+                    last_role = role
+                if role == "user" and not first_user:
+                    first_user = _extract_text_preview(msg.get("content"), 140)
+                if role == "assistant":
+                    _, mid = _split_provider_model(str(msg.get("model") or ""))
+                    if mid:
+                        model = mid
+                    if msg.get("stopReason"):
+                        last_stop = str(msg["stopReason"])
+                    content = msg.get("content")
+                    if isinstance(content, list):
+                        for block in content:
+                            if isinstance(block, dict) and block.get("type") in ("toolCall", "tool_use"):
+                                tname = block.get("name") or block.get("toolName") or ""
+                                if tname:
+                                    last_tool = str(tname)
+
+        project_name, project_path = resolver.resolve(cwd)
+        node_id = f"{tool_id}:{session_id}"
+        id_set.add(node_id)
+        if parent_session:
+            pending_parents.append((f"{tool_id}:{parent_session}", node_id))
+
+        age = now - last_ts
+        if last_stop in ("error", "failed"):
+            status = "failed"
+        elif last_stop in ("aborted", "interrupted"):
+            status = "interrupted"
+        elif age <= FRESH_SECONDS and (last_role == "user" or last_stop == "toolUse" or last_tool):
+            status = "working"
+        else:
+            status = "idle"
+
+        display_title = title or first_user or f"{label} · {project_name}"
+        activity = (
+            _activity_for_tool_name(last_tool)
+            if status == "working" and last_tool
+            else ("推进当前工作" if status == "working" else "整理工作结果")
+        )
+        nodes.append(
+            {
+                "id": node_id,
+                "usage_key": hashlib.sha256(node_id.encode("utf-8")).hexdigest()[:24],
+                "kind": "session",
+                "agent_tool": tool_id,
+                "agent_tool_label": label,
+                "title": _brief(display_title, 180),
+                "task_summary": _brief(display_title if include_task_excerpt else (title or f"{label} · {project_name}"), 140),
+                "task_source": "current_request_excerpt" if include_task_excerpt and first_user else "session_title",
+                "agent_name": f"{label} Agent",
+                "agent_role": "default",
+                "model": _brief(model, 60),
+                "reasoning_effort": infer_reasoning_effort(model, reasoning_effort),
+                "project": project_name,
+                "project_id": project_path,
+                "cwd": cwd,
+                "created_at": created_at,
+                "archived": False,
+                "parent_agent_id": None,
+                "owner_session_id": node_id,
+                "created_by": f"{tool_id}:{parent_session}" if parent_session else None,
+                "status": status,
+                "status_label": _status_label(status),
+                "status_reason": f"{label} 本地会话日志观察",
+                "last_activity_at": last_ts,
+                "current_activity": activity,
+                "turn_status": last_stop or None,
+                "status_source": f"{tool_id}_local_session",
+            }
+        )
+
+    for src, dst in pending_parents:
+        if src in id_set and dst in id_set and src != dst:
+            edges.append({"source": src, "target": dst, "kind": "created", "provenance": "parent_session"})
+    return nodes, edges
+
+
+# ---------------------------------------------------------------------------
+# 8. DeepSeek Harness (~/.dsh)
+# ---------------------------------------------------------------------------
+
+def _read_zstd_or_plain_lines(path: Path) -> list[bytes]:
+    """Read plain JSONL or multi-frame concatenated Zstandard JSONL safely."""
+    suffix = path.suffix.lower()
+    if suffix not in (".zstd", ".zst"):
+        return path.read_bytes().splitlines()
+
+    # 1) Python 3.14+ stdlib compression.zstd (streaming multi-frame)
+    try:
+        from compression import zstd as std_zstd  # type: ignore
+
+        with std_zstd.open(path, "rb") as handle:
+            return handle.read().splitlines()
+    except Exception:
+        pass
+
+    # 2) Optional third-party zstandard (read_across_frames=True for multi-frame logs)
+    try:
+        import zstandard  # type: ignore
+
+        dctx = zstandard.ZstdDecompressor()
+        with path.open("rb") as fh:
+            with dctx.stream_reader(fh, read_across_frames=True) as reader:
+                return reader.read().splitlines()
+    except Exception:
+        pass
+
+    # 3) System zstdcat / zstd -dc CLI fallback (natively supports concatenated frames)
+    cmd = None
+    if shutil.which("zstdcat"):
+        cmd = ["zstdcat", str(path)]
+    elif shutil.which("zstd"):
+        cmd = ["zstd", "-dc", str(path)]
+    if cmd:
+        try:
+            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+            if proc.returncode == 0 and proc.stdout:
+                return proc.stdout.splitlines()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return []
+
+
+def _discover_dsh_files(roots: list[Path]) -> tuple[list[Path], list[Path]]:
+    """Return (session_log_files, projcache_json_files) under ~/.dsh."""
+    logs: list[Path] = []
+    caches: list[Path] = []
+    seen: set[Path] = set()
+    for root in roots:
+        sdir = root / "sessions"
+        if sdir.is_dir():
+            for pattern in ("*.jsonl.zstd", "*.jsonl.zst", "*.jsonl"):
+                for path in sorted(sdir.rglob(pattern)):
+                    if path.name.startswith("."):
+                        continue
+                    try:
+                        resolved = path.resolve()
+                    except OSError:
+                        continue
+                    if resolved not in seen and path.is_file():
+                        seen.add(resolved)
+                        logs.append(path)
+        cdir = root / "storages" / "session_projcache" / "sessions"
+        if cdir.is_dir():
+            for path in sorted(cdir.glob("*.json")):
+                if path.name.startswith("."):
+                    continue
+                try:
+                    resolved = path.resolve()
+                except OSError:
+                    continue
+                if resolved not in seen and path.is_file():
+                    seen.add(resolved)
+                    caches.append(path)
+    return logs, caches
+
+
+def _dsh_session_id_from_path(path: Path) -> str:
+    name = path.name
+    if name.startswith("session.") and path.parent.name and path.parent.name != "sessions":
+        return path.parent.name
+    for ext in (".jsonl.zstd", ".jsonl.zst", ".jsonl", ".json"):
+        if name.endswith(ext):
+            return name[: -len(ext)]
+    return path.stem
+
+
+def scan_dsh_file(
+    conn: sqlite3.Connection,
+    path: Path,
+    tz: ZoneInfo,
+    scan_version: int,
+) -> tuple[bool, int, int, int, str]:
+    """Scan one DeepSeek Harness session file (.jsonl.zstd / .jsonl / projcache .json)."""
+    sid_hint = _dsh_session_id_from_path(path)
+    unchanged, stat = _file_unchanged(conn, path, scan_version)
+    if unchanged:
+        return False, 0, 0, 0, sid_hint
+
+    conn.execute("DELETE FROM usage_events WHERE file_path = ?", (str(path),))
+    fallback_day = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).astimezone(tz).date()
+    events = 0
+    invalid = 0
+    bytes_read = stat.st_size
+    session_id = sid_hint
+    cwd = "unknown"
+    model = "deepseek-v4-flash"
+    model_provider = "deepseek"
+    reasoning_effort = "unknown"
+    line_no = 0
+
+    if path.suffix.lower() == ".json":
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ValueError):
+            return True, 0, 1, bytes_read, session_id
+        if isinstance(doc, dict):
+            session_id = str(doc.get("sessionId") or doc.get("id") or session_id)
+            cwd = str(doc.get("cwd") or doc.get("workingDir") or doc.get("workspace") or cwd)
+            if doc.get("model"):
+                p, m = _split_provider_model(str(doc["model"]), str(doc.get("provider") or ""))
+                if m:
+                    model = m
+                if p:
+                    model_provider = p
+            usage_obj = doc.get("usage") or doc.get("tokenUsage") or doc.get("tokens")
+            normalized = _normalize_generic_usage(usage_obj)
+            if normalized:
+                total_in, cached, cwrite, out, reasoning, total = normalized
+                day_str, local_hour, weekday, ts_iso = _local_dims(
+                    doc.get("updatedAt") or doc.get("timestamp") or stat.st_mtime, tz, fallback_day
+                )
+                _insert_event(
+                    conn,
+                    file_path=str(path),
+                    line_no=1,
+                    timestamp=ts_iso or fallback_day.isoformat() + "T00:00:00+00:00",
+                    day=day_str,
+                    local_hour=local_hour,
+                    weekday=weekday,
+                    cwd=cwd,
+                    model=model,
+                    session_id=f"dsh:{session_id}",
+                    originator="deepseek_harness",
+                    source_surface="cli",
+                    cli_version="dsh",
+                    reasoning_effort=infer_reasoning_effort(model, reasoning_effort),
+                    agent_type="main",
+                    agent_nickname="",
+                    model_provider=model_provider or infer_model_provider(model, "deepseek"),
+                    agent_tool="deepseek_harness",
+                    input_tokens=total_in,
+                    cached_input_tokens=cached,
+                    cache_write_input_tokens=cwrite,
+                    output_tokens=out,
+                    reasoning_output_tokens=reasoning,
+                    total_tokens=total,
+                )
+                events = 1
+        _save_file_record(
+            conn, path, stat, stat.st_size, 1, {"tool": "deepseek_harness", "session_id": session_id}, scan_version
+        )
+        return True, events, invalid, bytes_read, session_id
+
+    lines = _read_zstd_or_plain_lines(path)
+    for raw in lines:
+        line_no += 1
+        if not raw.strip():
+            continue
+        try:
+            rec = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            invalid += 1
+            continue
+        if not isinstance(rec, dict):
+            continue
+
+        rtype = str(rec.get("type") or "")
+        data = rec.get("data") if isinstance(rec.get("data"), dict) else {}
+        if rec.get("sessionId"):
+            session_id = str(rec["sessionId"])
+        elif data.get("sessionId"):
+            session_id = str(data["sessionId"])
+
+        for ckey in ("cwd", "workingDir", "workspace", "projectPath"):
+            if data.get(ckey):
+                cwd = str(data[ckey])
+                break
+            if rec.get(ckey):
+                cwd = str(rec[ckey])
+                break
+
+        if rtype == "request/header":
+            header = data.get("header") if isinstance(data.get("header"), dict) else data
+            cfg = header.get("config") if isinstance(header.get("config"), dict) else header
+            if isinstance(cfg, dict):
+                if cfg.get("model"):
+                    p, m = _split_provider_model(str(cfg["model"]), str(cfg.get("provider") or ""))
+                    if m:
+                        model = m
+                    if p:
+                        model_provider = p
+                if cfg.get("reasoningEffort"):
+                    reasoning_effort = str(cfg["reasoningEffort"]).lower()
+            continue
+
+        usage_obj = None
+        for container in (
+            data.get("usage"),
+            (data.get("message") or {}).get("usage") if isinstance(data.get("message"), dict) else None,
+            (data.get("step") or {}).get("usage") if isinstance(data.get("step"), dict) else None,
+            rec.get("usage"),
+        ):
+            if isinstance(container, dict):
+                usage_obj = container
+                break
+
+        if not usage_obj:
+            continue
+
+        ev_model = model
+        ev_prov = model_provider
+        for msrc in (data, data.get("message") if isinstance(data.get("message"), dict) else {}, rec):
+            if isinstance(msrc, dict) and msrc.get("model"):
+                p, m = _split_provider_model(str(msrc["model"]), str(msrc.get("provider") or ""))
+                if m:
+                    ev_model = m
+                    model = m
+                if p:
+                    ev_prov = p
+                    model_provider = p
+                break
+
+        normalized = _normalize_generic_usage(usage_obj)
+        if not normalized:
+            continue
+        total_in, cached, cwrite, out, reasoning, total = normalized
+        ts_val = rec.get("time") or rec.get("timestamp") or data.get("timestamp")
+        day_str, local_hour, weekday, ts_iso = _local_dims(ts_val, tz, fallback_day)
+        _insert_event(
+            conn,
+            file_path=str(path),
+            line_no=line_no,
+            timestamp=ts_iso or fallback_day.isoformat() + "T00:00:00+00:00",
+            day=day_str,
+            local_hour=local_hour,
+            weekday=weekday,
+            cwd=cwd,
+            model=ev_model,
+            session_id=f"dsh:{session_id}",
+            originator="deepseek_harness",
+            source_surface="cli",
+            cli_version="dsh",
+            reasoning_effort=infer_reasoning_effort(ev_model, reasoning_effort),
+            agent_type="main",
+            agent_nickname="",
+            model_provider=ev_prov or infer_model_provider(ev_model, "deepseek"),
+            agent_tool="deepseek_harness",
+            input_tokens=total_in,
+            cached_input_tokens=cached,
+            cache_write_input_tokens=cwrite,
+            output_tokens=out,
+            reasoning_output_tokens=reasoning,
+            total_tokens=total,
+        )
+        events += 1
+
+    _save_file_record(
+        conn, path, stat, stat.st_size, line_no, {"tool": "deepseek_harness", "session_id": session_id}, scan_version
+    )
+    return True, events, invalid, bytes_read, session_id
+
+
+def collect_dsh_nodes(
+    roots: list[Path], resolver, now: float, include_task_excerpt: bool = False
+) -> tuple[list[dict], list[dict]]:
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    logs, _ = _discover_dsh_files(roots)
+    recent = sorted(logs, key=lambda p: p.stat().st_mtime, reverse=True)[:40]
+
+    for path in recent:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        lines = _read_zstd_or_plain_lines(path)
+        if not lines:
+            continue
+        session_id = _dsh_session_id_from_path(path)
+        cwd = "unknown"
+        model = "deepseek-v4-flash"
+        reasoning_effort = "unknown"
+        first_user = ""
+        last_type = ""
+        last_tool = ""
+        created_at = getattr(stat, "st_birthtime", stat.st_mtime)
+        last_ts = stat.st_mtime
+
+        sample = lines[:40] + (lines[-20:] if len(lines) > 40 else [])
+        for raw in sample:
+            try:
+                rec = json.loads(raw)
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if not isinstance(rec, dict):
+                continue
+            rt = str(rec.get("type") or "")
+            if rt:
+                last_type = rt
+            data = rec.get("data") if isinstance(rec.get("data"), dict) else {}
+            parsed_ts = _parse_ts(rec.get("time") or rec.get("timestamp"))
+            if parsed_ts:
+                last_ts = max(last_ts, parsed_ts.timestamp())
+            if data.get("cwd") or data.get("workingDir"):
+                cwd = str(data.get("cwd") or data.get("workingDir"))
+            if rt == "request/header":
+                cfg = (data.get("header") or {}).get("config") if isinstance(data.get("header"), dict) else data
+                if isinstance(cfg, dict):
+                    _, mid = _split_provider_model(str(cfg.get("model") or ""))
+                    if mid:
+                        model = mid
+                    if cfg.get("reasoningEffort"):
+                        reasoning_effort = str(cfg["reasoningEffort"]).lower()
+            elif rt in ("user/message", "turn/start") and not first_user:
+                first_user = _extract_text_preview(data.get("content") or data.get("message") or data.get("text"), 140)
+            elif "tool" in rt:
+                tname = data.get("tool") or data.get("name") or ""
+                if tname:
+                    last_tool = str(tname)
+
+        project_name, project_path = resolver.resolve(cwd)
+        node_id = f"dsh:{session_id}"
+        age = now - last_ts
+        if "error" in last_type or "fail" in last_type:
+            status = "failed"
+        elif age <= FRESH_SECONDS and last_type in ("turn/start", "step/start", "user/message", "request/header", "tool/call"):
+            status = "working"
+        else:
+            status = "idle"
+        title = first_user or f"DeepSeek Harness · {project_name}"
+        nodes.append(
+            {
+                "id": node_id,
+                "usage_key": hashlib.sha256(node_id.encode("utf-8")).hexdigest()[:24],
+                "kind": "session",
+                "agent_tool": "deepseek_harness",
+                "agent_tool_label": "DeepSeek Harness",
+                "title": _brief(title, 180),
+                "task_summary": _brief(title if include_task_excerpt else f"DeepSeek Harness · {project_name}", 140),
+                "task_source": "current_request_excerpt" if include_task_excerpt and first_user else "session_title",
+                "agent_name": "DeepSeek Harness",
+                "agent_role": "default",
+                "model": _brief(model, 60),
+                "reasoning_effort": infer_reasoning_effort(model, reasoning_effort),
+                "project": project_name,
+                "project_id": project_path,
+                "cwd": cwd,
+                "created_at": created_at,
+                "archived": False,
+                "parent_agent_id": None,
+                "owner_session_id": node_id,
+                "created_by": None,
+                "status": status,
+                "status_label": _status_label(status),
+                "status_reason": "DeepSeek Harness 本地会话事件流观察",
+                "last_activity_at": last_ts,
+                "current_activity": _activity_for_tool_name(last_tool) if status == "working" and last_tool else ("推进当前工作" if status == "working" else "整理工作结果"),
+                "turn_status": last_type or None,
+                "status_source": "dsh_local_session",
+            }
+        )
+    return nodes, edges
+
+
+# ---------------------------------------------------------------------------
+# 9. Grok CLI (~/.grok)
+# ---------------------------------------------------------------------------
+
+def _grok_dir_cwd(session_dir: Path, summary: dict[str, Any]) -> str:
+    if summary.get("cwd"):
+        return str(summary["cwd"])
+    if summary.get("workingDir"):
+        return str(summary["workingDir"])
+    for cand in (session_dir / ".cwd", session_dir.parent / ".cwd"):
+        if cand.is_file():
+            try:
+                val = cand.read_text(encoding="utf-8", errors="replace").strip()
+                if val:
+                    return val
+            except OSError:
+                pass
+    parent_name = session_dir.parent.name
+    if parent_name and parent_name != "sessions":
+        decoded = unquote(parent_name)
+        if decoded.startswith("/") and Path(decoded).exists():
+            return decoded
+        return _decode_encoded_project_dir(decoded)
+    return "unknown"
+
+
+def _discover_grok_sessions(roots: list[Path]) -> tuple[list[Path], list[Path]]:
+    """Return (session_dirs, unified_log_files) under ~/.grok."""
+    session_dirs: list[Path] = []
+    unified_logs: list[Path] = []
+    seen_dirs: set[Path] = set()
+    markers = ("summary.json", "updates.jsonl", "chat_history.jsonl", "signals.json")
+    for root in roots:
+        sroot = root / "sessions"
+        if sroot.is_dir():
+            for marker in markers:
+                for mpath in sorted(sroot.rglob(marker)):
+                    sdir = mpath.parent
+                    try:
+                        resolved = sdir.resolve()
+                    except OSError:
+                        continue
+                    if resolved not in seen_dirs:
+                        seen_dirs.add(resolved)
+                        session_dirs.append(sdir)
+        ulog = root / "logs" / "unified.jsonl"
+        if ulog.is_file():
+            unified_logs.append(ulog)
+    return session_dirs, unified_logs
+
+
+def scan_grok_session_dir(
+    conn: sqlite3.Connection,
+    sdir: Path,
+    tz: ZoneInfo,
+    scan_version: int,
+) -> tuple[bool, int, int, int, str, set[str]]:
+    """Scan one Grok session directory with anti-duplication between streams and summary signals."""
+    session_id = sdir.name
+    summary: dict[str, Any] = {}
+    summary_file = sdir / "summary.json"
+    if summary_file.is_file():
+        try:
+            loaded = json.loads(summary_file.read_text(encoding="utf-8", errors="replace"))
+            if isinstance(loaded, dict):
+                summary = loaded
+                if loaded.get("id") or loaded.get("sessionId"):
+                    session_id = str(loaded.get("id") or loaded.get("sessionId"))
+        except (OSError, ValueError):
+            pass
+
+    cwd = _grok_dir_cwd(sdir, summary)
+    default_model = str(summary.get("model") or summary.get("modelId") or "grok-4")
+    _, default_model = _split_provider_model(default_model, "xai")
+
+    stream_file = next((sdir / name for name in ("updates.jsonl", "chat_history.jsonl") if (sdir / name).is_file()), None)
+    signals_file = sdir / "signals.json" if (sdir / "signals.json").is_file() else None
+    primary_file = stream_file or signals_file or (summary_file if summary_file.is_file() else None)
+    if primary_file is None:
+        return False, 0, 0, 0, session_id, set()
+
+    tracked_paths = {str(primary_file)}
+    unchanged, stat = _file_unchanged(conn, primary_file, scan_version)
+    if unchanged:
+        return False, 0, 0, 0, session_id, tracked_paths
+
+    # Clear stale rows for any companion files in this session dir to guarantee zero double counting.
+    for comp in (sdir / "updates.jsonl", sdir / "chat_history.jsonl", sdir / "signals.json", sdir / "summary.json"):
+        conn.execute("DELETE FROM usage_events WHERE file_path = ?", (str(comp),))
+
+    fallback_day = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).astimezone(tz).date()
+    events = 0
+    invalid = 0
+    bytes_read = 0
+    line_no = 0
+    model = default_model
+
+    if stream_file is not None:
+        with stream_file.open("rb") as handle:
+            for raw in handle:
+                line_no += 1
+                bytes_read += len(raw)
+                if not raw.strip():
+                    continue
+                try:
+                    rec = json.loads(raw)
+                except (ValueError, UnicodeDecodeError):
+                    invalid += 1
+                    continue
+                if not isinstance(rec, dict):
+                    continue
+                if rec.get("model"):
+                    _, m = _split_provider_model(str(rec["model"]))
+                    if m:
+                        model = m
+                msg = rec.get("message") if isinstance(rec.get("message"), dict) else {}
+                if msg.get("model"):
+                    _, m = _split_provider_model(str(msg["model"]))
+                    if m:
+                        model = m
+                upd = rec.get("update") if isinstance(rec.get("update"), dict) else {}
+                usage_obj = rec.get("usage") or msg.get("usage") or upd.get("usage")
+                normalized = _normalize_generic_usage(usage_obj)
+                if not normalized:
+                    continue
+                total_in, cached, cwrite, out, reasoning, total = normalized
+                ts_val = rec.get("timestamp") or msg.get("timestamp") or rec.get("time")
+                day_str, local_hour, weekday, ts_iso = _local_dims(ts_val, tz, fallback_day)
+                _insert_event(
+                    conn,
+                    file_path=str(primary_file),
+                    line_no=line_no,
+                    timestamp=ts_iso or fallback_day.isoformat() + "T00:00:00+00:00",
+                    day=day_str,
+                    local_hour=local_hour,
+                    weekday=weekday,
+                    cwd=cwd,
+                    model=model,
+                    session_id=f"grok:{session_id}",
+                    originator="grok",
+                    source_surface="cli",
+                    cli_version="grok",
+                    reasoning_effort=infer_reasoning_effort(model),
+                    agent_type="main",
+                    agent_nickname="",
+                    model_provider=infer_model_provider(model, "xai"),
+                    agent_tool="grok",
+                    input_tokens=total_in,
+                    cached_input_tokens=cached,
+                    cache_write_input_tokens=cwrite,
+                    output_tokens=out,
+                    reasoning_output_tokens=reasoning,
+                    total_tokens=total,
+                )
+                events += 1
+
+    # Fall back to signals.json / summary.json aggregate counters only when stream yielded 0 usage events.
+    if events == 0:
+        for fallback_doc_path in (signals_file, summary_file if summary_file.is_file() else None):
+            if not fallback_doc_path or not fallback_doc_path.is_file():
+                continue
+            try:
+                doc = json.loads(fallback_doc_path.read_text(encoding="utf-8", errors="replace"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(doc, dict):
+                continue
+            if doc.get("model"):
+                _, m = _split_provider_model(str(doc["model"]))
+                if m:
+                    model = m
+            usage_obj = doc.get("usage") or doc.get("tokens") or doc.get("tokenUsage") or doc
+            normalized = _normalize_generic_usage(usage_obj)
+            if not normalized:
+                continue
+            total_in, cached, cwrite, out, reasoning, total = normalized
+            ts_val = doc.get("updatedAt") or doc.get("timestamp") or summary.get("updatedAt") or stat.st_mtime
+            day_str, local_hour, weekday, ts_iso = _local_dims(ts_val, tz, fallback_day)
+            _insert_event(
+                conn,
+                file_path=str(primary_file),
+                line_no=1,
+                timestamp=ts_iso or fallback_day.isoformat() + "T00:00:00+00:00",
+                day=day_str,
+                local_hour=local_hour,
+                weekday=weekday,
+                cwd=cwd,
+                model=model,
+                session_id=f"grok:{session_id}",
+                originator="grok",
+                source_surface="cli",
+                cli_version="grok",
+                reasoning_effort=infer_reasoning_effort(model),
+                agent_type="main",
+                agent_nickname="",
+                model_provider=infer_model_provider(model, "xai"),
+                agent_tool="grok",
+                input_tokens=total_in,
+                cached_input_tokens=cached,
+                cache_write_input_tokens=cwrite,
+                output_tokens=out,
+                reasoning_output_tokens=reasoning,
+                total_tokens=total,
+            )
+            events = 1
+            bytes_read = max(bytes_read, fallback_doc_path.stat().st_size)
+            break
+
+    _save_file_record(
+        conn, primary_file, stat, stat.st_size, max(line_no, 1), {"tool": "grok", "session_id": session_id}, scan_version
+    )
+    return True, events, invalid, bytes_read, session_id, tracked_paths
+
+
+def scan_grok_unified_log(
+    conn: sqlite3.Connection,
+    path: Path,
+    covered_sessions: set[str],
+    tz: ZoneInfo,
+    scan_version: int,
+) -> tuple[bool, int, int, int]:
+    unchanged, stat = _file_unchanged(conn, path, scan_version)
+    if unchanged:
+        return False, 0, 0, 0
+
+    conn.execute("DELETE FROM usage_events WHERE file_path = ?", (str(path),))
+    fallback_day = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).astimezone(tz).date()
+    events = invalid = bytes_read = line_no = 0
+    with path.open("rb") as handle:
+        for raw in handle:
+            line_no += 1
+            bytes_read += len(raw)
+            if not raw.strip():
+                continue
+            try:
+                rec = json.loads(raw)
+            except (ValueError, UnicodeDecodeError):
+                invalid += 1
+                continue
+            if not isinstance(rec, dict):
+                continue
+            sid = str(rec.get("sessionId") or rec.get("session_id") or "")
+            if sid and sid in covered_sessions:
+                continue
+            usage_obj = rec.get("usage") or rec.get("tokens")
+            normalized = _normalize_generic_usage(usage_obj)
+            if not normalized:
+                continue
+            _, model = _split_provider_model(str(rec.get("model") or "grok-4"))
+            total_in, cached, cwrite, out, reasoning, total = normalized
+            day_str, local_hour, weekday, ts_iso = _local_dims(
+                rec.get("timestamp") or rec.get("time"), tz, fallback_day
+            )
+            _insert_event(
+                conn,
+                file_path=str(path),
+                line_no=line_no,
+                timestamp=ts_iso or fallback_day.isoformat() + "T00:00:00+00:00",
+                day=day_str,
+                local_hour=local_hour,
+                weekday=weekday,
+                cwd=str(rec.get("cwd") or rec.get("workingDir") or "unknown"),
+                model=model or "grok-4",
+                session_id=f"grok:{sid}" if sid else f"grok:unified:{line_no}",
+                originator="grok",
+                source_surface="cli",
+                cli_version="grok",
+                reasoning_effort=infer_reasoning_effort(model),
+                agent_type="main",
+                agent_nickname="",
+                model_provider=infer_model_provider(model, "xai"),
+                agent_tool="grok",
+                input_tokens=total_in,
+                cached_input_tokens=cached,
+                cache_write_input_tokens=cwrite,
+                output_tokens=out,
+                reasoning_output_tokens=reasoning,
+                total_tokens=total,
+            )
+            events += 1
+    _save_file_record(conn, path, stat, stat.st_size, line_no, {"tool": "grok", "unified": True}, scan_version)
+    return True, events, invalid, bytes_read
+
+
+def collect_grok_nodes(
+    roots: list[Path], resolver, now: float, include_task_excerpt: bool = False
+) -> tuple[list[dict], list[dict]]:
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    session_dirs, _ = _discover_grok_sessions(roots)
+
+    def _dir_mtime(d: Path) -> float:
+        m = 0.0
+        for name in ("updates.jsonl", "chat_history.jsonl", "summary.json", "signals.json"):
+            p = d / name
+            if p.is_file():
+                try:
+                    m = max(m, p.stat().st_mtime)
+                except OSError:
+                    pass
+        return m
+
+    recent = sorted(session_dirs, key=_dir_mtime, reverse=True)[:40]
+    for sdir in recent:
+        last_ts = _dir_mtime(sdir)
+        if not last_ts:
+            continue
+        summary: dict[str, Any] = {}
+        sfile = sdir / "summary.json"
+        if sfile.is_file():
+            try:
+                loaded = json.loads(sfile.read_text(encoding="utf-8", errors="replace"))
+                if isinstance(loaded, dict):
+                    summary = loaded
+            except (OSError, ValueError):
+                pass
+        session_id = str(summary.get("id") or summary.get("sessionId") or sdir.name)
+        cwd = _grok_dir_cwd(sdir, summary)
+        project_name, project_path = resolver.resolve(cwd)
+        _, model = _split_provider_model(str(summary.get("model") or summary.get("modelId") or "grok-4"))
+        title = _brief(summary.get("title") or "", 180)
+        last_role = ""
+        ufile = sdir / "updates.jsonl" if (sdir / "updates.jsonl").is_file() else (sdir / "chat_history.jsonl")
+        if ufile.is_file():
+            try:
+                lines = ufile.read_bytes().splitlines()
+                for raw in lines[-10:]:
+                    try:
+                        rec = json.loads(raw)
+                    except (ValueError, UnicodeDecodeError):
+                        continue
+                    if isinstance(rec, dict):
+                        role = rec.get("role") or (rec.get("message") or {}).get("role") or ""
+                        if role:
+                            last_role = str(role)
+                        if not title and role == "user":
+                            title = _extract_text_preview(rec.get("content") or (rec.get("message") or {}).get("content"), 140)
+            except OSError:
+                pass
+        age = now - last_ts
+        status = "working" if age <= FRESH_SECONDS and last_role == "user" else "idle"
+        node_id = f"grok:{session_id}"
+        display_title = title or f"Grok · {project_name}"
+        created_ts = _parse_ts(summary.get("createdAt"))
+        nodes.append(
+            {
+                "id": node_id,
+                "usage_key": hashlib.sha256(node_id.encode("utf-8")).hexdigest()[:24],
+                "kind": "session",
+                "agent_tool": "grok",
+                "agent_tool_label": "Grok",
+                "title": _brief(display_title, 180),
+                "task_summary": _brief(display_title if include_task_excerpt else f"Grok · {project_name}", 140),
+                "task_source": "current_request_excerpt" if include_task_excerpt and title else "session_title",
+                "agent_name": "Grok Agent",
+                "agent_role": "default",
+                "model": _brief(model or "grok-4", 60),
+                "reasoning_effort": infer_reasoning_effort(model),
+                "project": project_name,
+                "project_id": project_path,
+                "cwd": cwd,
+                "created_at": created_ts.timestamp() if created_ts else last_ts,
+                "archived": False,
+                "parent_agent_id": None,
+                "owner_session_id": node_id,
+                "created_by": None,
+                "status": status,
+                "status_label": _status_label(status),
+                "status_reason": "Grok CLI 本地会话记录观察",
+                "last_activity_at": last_ts,
+                "current_activity": "推进当前工作" if status == "working" else "整理工作结果",
+                "turn_status": None,
+                "status_source": "grok_local_session",
+            }
+        )
+    return nodes, edges
+
+
+# ---------------------------------------------------------------------------
+# 10. ZCode (~/.zcode)
+# ---------------------------------------------------------------------------
+
+_ZCODE_CONFIG_NAMES = {"setting.json", "settings.json", "provider_config.json", "credentials.json", "config.json"}
+
+
+def _discover_zcode_files(roots: list[Path]) -> list[Path]:
+    found: list[Path] = []
+    seen: set[Path] = set()
+    for root in roots:
+        for base in (root / "sessions", root / "cli" / "exec", root / "cli" / "sessions"):
+            if not base.is_dir():
+                continue
+            for pattern in ("*.jsonl", "*.json"):
+                for path in sorted(base.rglob(pattern)):
+                    if path.name.startswith(".") or path.name.lower() in _ZCODE_CONFIG_NAMES:
+                        continue
+                    try:
+                        resolved = path.resolve()
+                    except OSError:
+                        continue
+                    if resolved not in seen and path.is_file():
+                        seen.add(resolved)
+                        found.append(path)
+    return found
+
+
+def _iter_zcode_records(path: Path) -> tuple[list[dict[str, Any]], int, int]:
+    """Read ZCode JSONL or structured JSON session files into a flat list of record dicts."""
+    raw_bytes = path.read_bytes()
+    bytes_read = len(raw_bytes)
+    invalid = 0
+    if path.suffix.lower() == ".jsonl":
+        records: list[dict[str, Any]] = []
+        for raw in raw_bytes.splitlines():
+            if not raw.strip():
+                continue
+            try:
+                obj = json.loads(raw)
+            except (ValueError, UnicodeDecodeError):
+                invalid += 1
+                continue
+            if isinstance(obj, dict):
+                records.append(obj)
+        return records, invalid, bytes_read
+
+    try:
+        doc = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+    except ValueError:
+        return [], 1, bytes_read
+    if isinstance(doc, list):
+        return [r for r in doc if isinstance(r, dict)], 0, bytes_read
+    if isinstance(doc, dict):
+        header = {k: doc.get(k) for k in ("sessionId", "id", "cwd", "workingDir", "projectPath", "model", "provider", "timestamp", "title") if doc.get(k) is not None}
+        nested = None
+        for key in ("messages", "turns", "events", "history", "records"):
+            if isinstance(doc.get(key), list):
+                nested = doc[key]
+                break
+        if nested is not None:
+            out: list[dict[str, Any]] = []
+            if header:
+                out.append({"_header": True, **header})
+            out.extend(r for r in nested if isinstance(r, dict))
+            return out, 0, bytes_read
+        return [doc], 0, bytes_read
+    return [], 0, bytes_read
+
+
+def scan_zcode_file(
+    conn: sqlite3.Connection,
+    path: Path,
+    tz: ZoneInfo,
+    scan_version: int,
+) -> tuple[bool, int, int, int]:
+    unchanged, stat = _file_unchanged(conn, path, scan_version)
+    if unchanged:
+        return False, 0, 0, 0
+
+    conn.execute("DELETE FROM usage_events WHERE file_path = ?", (str(path),))
+    fallback_day = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).astimezone(tz).date()
+    records, invalid, bytes_read = _iter_zcode_records(path)
+    events = 0
+    session_id = path.stem
+    cwd = "unknown"
+    model = "glm-5"
+    model_provider = "zhipu"
+
+    for idx, rec in enumerate(records, 1):
+        if rec.get("sessionId") or (rec.get("_header") and rec.get("id")):
+            session_id = str(rec.get("sessionId") or rec.get("id"))
+        for ckey in ("cwd", "workingDir", "projectPath", "workspace"):
+            if rec.get(ckey):
+                cwd = str(rec[ckey])
+                break
+        if rec.get("model"):
+            p, m = _split_provider_model(str(rec["model"]), str(rec.get("provider") or ""))
+            if m:
+                model = m
+            if p:
+                model_provider = p
+        if rec.get("_header"):
+            continue
+        usage_obj = rec.get("usage") or rec.get("tokenUsage") or (
+            rec.get("message").get("usage") if isinstance(rec.get("message"), dict) else None
+        )
+        normalized = _normalize_generic_usage(usage_obj)
+        if not normalized:
+            continue
+        total_in, cached, cwrite, out, reasoning, total = normalized
+        ts_val = rec.get("timestamp") or rec.get("createdAt") or rec.get("time")
+        day_str, local_hour, weekday, ts_iso = _local_dims(ts_val, tz, fallback_day)
+        _insert_event(
+            conn,
+            file_path=str(path),
+            line_no=idx,
+            timestamp=ts_iso or fallback_day.isoformat() + "T00:00:00+00:00",
+            day=day_str,
+            local_hour=local_hour,
+            weekday=weekday,
+            cwd=cwd,
+            model=model,
+            session_id=f"zcode:{session_id}",
+            originator="zcode",
+            source_surface="cli",
+            cli_version="zcode",
+            reasoning_effort=infer_reasoning_effort(model),
+            agent_type="main",
+            agent_nickname="",
+            model_provider=infer_model_provider(model, model_provider or "zhipu"),
+            agent_tool="zcode",
+            input_tokens=total_in,
+            cached_input_tokens=cached,
+            cache_write_input_tokens=cwrite,
+            output_tokens=out,
+            reasoning_output_tokens=reasoning,
+            total_tokens=total,
+        )
+        events += 1
+
+    _save_file_record(
+        conn, path, stat, stat.st_size, len(records), {"tool": "zcode", "session_id": session_id}, scan_version
+    )
+    return True, events, invalid, bytes_read
+
+
+def collect_zcode_nodes(
+    roots: list[Path], resolver, now: float, include_task_excerpt: bool = False
+) -> tuple[list[dict], list[dict]]:
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    files = _discover_zcode_files(roots)
+    recent = sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[:40]
+
+    for path in recent:
+        try:
+            stat = path.stat()
+            records, _, _ = _iter_zcode_records(path)
+        except OSError:
+            continue
+        if not records:
+            continue
+        session_id = path.stem
+        cwd = "unknown"
+        model = "glm-5"
+        title = ""
+        first_user = ""
+        last_role = ""
+        last_ts = stat.st_mtime
+        created_at = getattr(stat, "st_birthtime", stat.st_mtime)
+
+        for rec in records[:40] + (records[-15:] if len(records) > 40 else []):
+            if rec.get("sessionId"):
+                session_id = str(rec["sessionId"])
+            for ckey in ("cwd", "workingDir", "projectPath", "workspace"):
+                if rec.get(ckey):
+                    cwd = str(rec[ckey])
+                    break
+            if rec.get("model"):
+                _, mid = _split_provider_model(str(rec["model"]))
+                if mid:
+                    model = mid
+            if rec.get("title") and not title:
+                title = _brief(rec["title"], 180)
+            role = str(rec.get("role") or "")
+            if role:
+                last_role = role
+            if role == "user" and not first_user:
+                first_user = _extract_text_preview(rec.get("content"), 140)
+            parsed_ts = _parse_ts(rec.get("timestamp") or rec.get("createdAt"))
+            if parsed_ts:
+                last_ts = max(last_ts, parsed_ts.timestamp())
+
+        project_name, project_path = resolver.resolve(cwd)
+        node_id = f"zcode:{session_id}"
+        age = now - last_ts
+        status = "working" if age <= FRESH_SECONDS and last_role == "user" else "idle"
+        display_title = title or first_user or f"ZCode · {project_name}"
+        nodes.append(
+            {
+                "id": node_id,
+                "usage_key": hashlib.sha256(node_id.encode("utf-8")).hexdigest()[:24],
+                "kind": "session",
+                "agent_tool": "zcode",
+                "agent_tool_label": "ZCode",
+                "title": _brief(display_title, 180),
+                "task_summary": _brief(display_title if include_task_excerpt else (title or f"ZCode · {project_name}"), 140),
+                "task_source": "current_request_excerpt" if include_task_excerpt and first_user else "session_title",
+                "agent_name": "ZCode Agent",
+                "agent_role": "default",
+                "model": _brief(model, 60),
+                "reasoning_effort": infer_reasoning_effort(model),
+                "project": project_name,
+                "project_id": project_path,
+                "cwd": cwd,
+                "created_at": created_at,
+                "archived": False,
+                "parent_agent_id": None,
+                "owner_session_id": node_id,
+                "created_by": None,
+                "status": status,
+                "status_label": _status_label(status),
+                "status_reason": "ZCode 本地会话记录观察",
+                "last_activity_at": last_ts,
+                "current_activity": "推进当前工作" if status == "working" else "整理工作结果",
+                "turn_status": None,
+                "status_source": "zcode_local_session",
+            }
+        )
+    return nodes, edges
+
+
 # ---------------------------------------------------------------------------
 # Unified Orchestration Entrypoints
 # ---------------------------------------------------------------------------
@@ -2155,6 +3699,110 @@ def scan_additional_tools(
         else:
             unchanged += 1
 
+    # Oh My Pi & pi
+    for pi_tool in ("oh_my_pi", "pi"):
+        pi_files = _discover_pi_family_files(sources.get(pi_tool, []))
+        discovered += len(pi_files)
+        for path in pi_files:
+            discovered_paths.add(str(path))
+            try:
+                changed, ev, inv, br = scan_pi_family_file(conn, path, pi_tool, tz, scan_version)
+            except OSError:
+                continue
+            if changed:
+                scanned += 1
+                events += ev
+                invalid += inv
+                bytes_read += br
+            else:
+                unchanged += 1
+
+    # DeepSeek Harness
+    dsh_logs, dsh_caches = _discover_dsh_files(sources.get("deepseek_harness", []))
+    dsh_covered_sids: set[str] = set()
+    discovered += len(dsh_logs)
+    for path in dsh_logs:
+        discovered_paths.add(str(path))
+        try:
+            changed, ev, inv, br, sid = scan_dsh_file(conn, path, tz, scan_version)
+        except OSError:
+            continue
+        dsh_covered_sids.add(sid)
+        if changed:
+            scanned += 1
+            events += ev
+            invalid += inv
+            bytes_read += br
+        else:
+            unchanged += 1
+    for cpath in dsh_caches:
+        if _dsh_session_id_from_path(cpath) in dsh_covered_sids:
+            continue
+        discovered += 1
+        discovered_paths.add(str(cpath))
+        try:
+            changed, ev, inv, br, _ = scan_dsh_file(conn, cpath, tz, scan_version)
+        except OSError:
+            continue
+        if changed:
+            scanned += 1
+            events += ev
+            invalid += inv
+            bytes_read += br
+        else:
+            unchanged += 1
+
+    # Grok CLI
+    grok_dirs, grok_unified = _discover_grok_sessions(sources.get("grok", []))
+    grok_covered: set[str] = set()
+    discovered += len(grok_dirs)
+    for sdir in grok_dirs:
+        try:
+            changed, ev, inv, br, sid, tracked = scan_grok_session_dir(conn, sdir, tz, scan_version)
+        except OSError:
+            continue
+        discovered_paths |= tracked
+        if sid:
+            grok_covered.add(sid)
+        if changed:
+            scanned += 1
+            events += ev
+            invalid += inv
+            bytes_read += br
+        else:
+            unchanged += 1
+    for ulog in grok_unified:
+        discovered += 1
+        discovered_paths.add(str(ulog))
+        try:
+            changed, ev, inv, br = scan_grok_unified_log(conn, ulog, grok_covered, tz, scan_version)
+        except OSError:
+            continue
+        if changed:
+            scanned += 1
+            events += ev
+            invalid += inv
+            bytes_read += br
+        else:
+            unchanged += 1
+
+    # ZCode
+    zcode_files = _discover_zcode_files(sources.get("zcode", []))
+    discovered += len(zcode_files)
+    for path in zcode_files:
+        discovered_paths.add(str(path))
+        try:
+            changed, ev, inv, br = scan_zcode_file(conn, path, tz, scan_version)
+        except OSError:
+            continue
+        if changed:
+            scanned += 1
+            events += ev
+            invalid += inv
+            bytes_read += br
+        else:
+            unchanged += 1
+
     return discovered, scanned, unchanged, events, invalid, bytes_read, discovered_paths
 
 
@@ -2164,7 +3812,7 @@ def collect_additional_graph_nodes(
     now: float,
     include_task_excerpt: bool = False,
 ) -> tuple[list[dict], list[dict]]:
-    """Collect read-only Agent Office nodes/edges from Claude Code, Gemini CLI, Antigravity, Cursor, OpenCode."""
+    """Collect read-only Agent Office nodes/edges from all non-Codex agent tools."""
     nodes: list[dict] = []
     edges: list[dict] = []
 
@@ -2174,6 +3822,11 @@ def collect_additional_graph_nodes(
         (collect_antigravity_nodes, "antigravity"),
         (collect_opencode_nodes, "opencode"),
         (collect_cursor_nodes, "cursor"),
+        (lambda r, res, n, include_task_excerpt=False: collect_pi_family_nodes(r, "oh_my_pi", res, n, include_task_excerpt=include_task_excerpt), "oh_my_pi"),
+        (lambda r, res, n, include_task_excerpt=False: collect_pi_family_nodes(r, "pi", res, n, include_task_excerpt=include_task_excerpt), "pi"),
+        (collect_dsh_nodes, "deepseek_harness"),
+        (collect_grok_nodes, "grok"),
+        (collect_zcode_nodes, "zcode"),
     ):
         roots = sources.get(key) or []
         if not roots:

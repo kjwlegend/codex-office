@@ -1,8 +1,8 @@
-# Codex Office 使用指南
+# Agent Office 使用指南
 
 中文 · [English](usage.en.md) · [返回项目介绍](../README.md)
 
-这份指南介绍安装、六个页面、Agent 办公室、刷新、配置与排错。所有命令都在 `codex-office` 项目目录执行，除非特别说明。
+这份指南介绍安装、六个页面、Agent 办公室、刷新、配置与排错。所有命令都在 `agent-office` 项目目录执行，除非特别说明。
 
 ## 1. 先完成本地启动
 
@@ -21,7 +21,7 @@ python3 codex_usage.py serve --port 8766
 
 已有配置时不要再次覆盖。`serve` 会在每次启动时先扫描用量并生成最近 30 天的报表，完成后再启动 HTTP 服务；首次使用也无需单独生成 HTML。打开 [http://127.0.0.1:8766/codex-usage-report.html](http://127.0.0.1:8766/codex-usage-report.html)，保持启动服务的终端运行。首次扫描可能较慢，终端会输出扫描进度和新增模型续跑数量。
 
-本地记录默认自动只读发现本机的多个主流 AI Agent 工具，包括 **Codex**（`~/.codex`）、**Claude Code**（`~/.claude`）、**Gemini CLI**（`~/.gemini`）、**Antigravity**（`~/.gemini/antigravity`）、**Cursor**（`~/.cursor`）与 **OpenCode**（`~/.local/share/opencode`）。如果设置了 `CODEX_HOME`，Codex 会使用该位置；也可通过全局参数显式指定：
+本地记录默认自动只读发现本机的 11 个主流 AI Agent 工具默认目录，包括 **Codex**（`~/.codex`）、**Claude Code**（`~/.claude`）、**Gemini CLI**（`~/.gemini`）、**Antigravity**（`~/.gemini/antigravity`）、**Cursor**（`~/.cursor`）、**OpenCode**（`~/.local/share/opencode`）、**Oh My Pi**（`~/.omp`）、**pi**（`~/.pi`）、**DeepSeek Harness**（`~/.dsh`）、**Grok**（`~/.grok`）与 **ZCode**（`~/.zcode`）。如果设置了 `CODEX_HOME`，Codex 会使用该位置；也可通过全局参数显式指定：
 
 ```bash
 python3 codex_usage.py --codex-home /path/to/your/.codex serve --port 8766
@@ -38,7 +38,7 @@ python3 codex_usage.py --codex-home /path/to/your/.codex serve --port 8766
 
 离线 HTML 自带资源，不需要联网下载字体、脚本或 3D 模型。离线时仍能切换语言和筛选统计，但人物不播放“正在执行”的动效，也不能把历史快照当成当前状态。
 
-侧栏 GitHub 图标打开项目仓库，版本号按钮显示当前 **v0.4.4** 并展开更新检查。打开面板时，本地服务按需读取 GitHub 最新正式 Release，显示新版本、已是最新、当前版本更高或尚未发布；“检查更新”可重试。普通报表浏览与离线文件不会发起版本检查。查询只使用公开仓库地址和应用版本，不发送本地会话或用量记录。
+侧栏 GitHub 图标打开项目仓库，版本号按钮显示当前 **v0.5.0** 并展开更新检查。打开面板时，本地服务按需读取 GitHub 最新正式 Release，显示新版本、已是最新、当前版本更高或尚未发布；“检查更新”可重试。普通报表浏览与离线文件不会发起版本检查。查询只使用公开仓库地址和应用版本，不发送本地会话或用量记录。
 
 ## 2. 语言、导航与全局筛选
 

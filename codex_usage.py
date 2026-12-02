@@ -30,7 +30,7 @@ APP_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG = APP_DIR / "config.json"
 DEFAULT_PRICING = APP_DIR / "pricing.json"
 DEFAULT_DB = APP_DIR / ".codex-usage" / "usage.sqlite3"
-SCAN_VERSION = 7
+SCAN_VERSION = 8
 FORK_BOOTSTRAP_GAP_SECONDS = 3.0
 TOKEN_FIELDS = (
     "input_tokens",
@@ -42,7 +42,8 @@ TOKEN_FIELDS = (
 )
 INTERESTING_MARKERS = (b'"session_meta"', b'"turn_context"', b'"token_count"')
 ROLLOUT_DATE_RE = re.compile(r"rollout-(\d{4}-\d{2}-\d{2})T")
-DATED_MODEL_RE = re.compile(r"^(.*)-(?:\d{4}-\d{2}-\d{2}|\d{8})$")
+DATED_MODEL_RE = re.compile(r"^(.*)-(?:\d{4}-\d{2}-\d{2}|\d{8}|\d{4})$")
+EFFORT_SUFFIX_RE = re.compile(r"^(.*)-(?:xhigh|high|medium|med|low|minimal|tiered)$")
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -638,18 +639,74 @@ class PriceBook:
         self.aliases = data.get("aliases", {})
         self.long_threshold = int(data.get("long_context_threshold_tokens", 272000))
 
+    def _lookup_direct(self, key: str) -> tuple[str | None, dict[str, Any] | None]:
+        aliased = str(self.aliases.get(key, key))
+        if aliased in self.models:
+            return aliased, self.models[aliased]
+        if key in self.models:
+            return key, self.models[key]
+        return None, None
+
     def resolve(self, model: str) -> tuple[str | None, dict[str, Any] | None, str]:
-        candidate = (model or "unknown").lower()
+        raw_lower = (model or "unknown").strip().lower()
+        candidate = raw_lower
         if "/" in candidate:
             candidate = candidate.rsplit("/", 1)[-1]
-        candidate = str(self.aliases.get(candidate, candidate))
-        if candidate in self.models:
-            return candidate, self.models[candidate], "exact" if candidate == model.lower() else "alias"
-        dated = DATED_MODEL_RE.match(candidate)
-        if dated and dated.group(1) in self.models:
-            key = dated.group(1)
-            return key, self.models[key], "version_alias"
+        if ":" in candidate:
+            candidate = candidate.split(":", 1)[0]
+
+        key, entry = self._lookup_direct(candidate)
+        if entry is not None:
+            return key, entry, "exact" if key == raw_lower else "alias"
+
+        # Strip optional provider/client prefixes (e.g. cursor-grok-4.6)
+        variants = [candidate]
+        if candidate.startswith("cursor-"):
+            variants.append(candidate[len("cursor-"):])
+
+        # Strip trailing reasoning effort tags (-xhigh, -high, -medium, -low, -tiered)
+        expanded: list[str] = []
+        for var in variants:
+            expanded.append(var)
+            cur = var
+            for _ in range(2):
+                m = EFFORT_SUFFIX_RE.match(cur)
+                if not m:
+                    break
+                cur = m.group(1)
+                expanded.append(cur)
+
+        for var in expanded:
+            key, entry = self._lookup_direct(var)
+            if entry is not None:
+                return key, entry, "alias"
+            dated = DATED_MODEL_RE.match(var)
+            if dated:
+                key, entry = self._lookup_direct(dated.group(1))
+                if entry is not None:
+                    return key, entry, "version_alias"
+            # Try dot <-> hyphen version normalization (e.g. claude-sonnet-4.5 <-> claude-sonnet-4-5, glm-4-7 <-> glm-4.7)
+            alt_hyphen = re.sub(r"(\d)\.(\d)", r"\1-\2", var)
+            if alt_hyphen != var:
+                key, entry = self._lookup_direct(alt_hyphen)
+                if entry is not None:
+                    return key, entry, "alias"
+            alt_dot = re.sub(r"(\d)-(\d)", r"\1.\2", var)
+            if alt_dot != var:
+                key, entry = self._lookup_direct(alt_dot)
+                if entry is not None:
+                    return key, entry, "alias"
+
         return None, None, "unknown"
+
+    def long_threshold_for(self, model: str) -> int:
+        _, entry, _ = self.resolve(model)
+        if entry and entry.get("long_context_threshold_tokens"):
+            try:
+                return int(entry["long_context_threshold_tokens"])
+            except (TypeError, ValueError):
+                pass
+        return self.long_threshold
 
     def cost(self, event: dict[str, Any]) -> dict[str, Any]:
         resolved, entry, status = self.resolve(str(event.get("model", "unknown")))
@@ -669,7 +726,8 @@ class PriceBook:
             tier = "long" if event.get("pricing_tier") == "long" and entry.get("long") else "short"
         else:
             request_input_tokens = int(event.get("input_tokens", 0))
-            tier = "long" if request_input_tokens > self.long_threshold and entry.get("long") else "short"
+            threshold = int(entry.get("long_context_threshold_tokens") or self.long_threshold)
+            tier = "long" if request_input_tokens > threshold and entry.get("long") else "short"
         rates = entry.get(tier) or entry.get("short")
         input_tokens = int(event.get("input_tokens", 0))
         cached_tokens = min(input_tokens, int(event.get("cached_input_tokens", 0)))
@@ -918,7 +976,11 @@ def quick_dimension_values(
     agent_type = str(event.get("agent_type") or "main")
     agent_label = "子代理" if agent_type == "subagent" else "主代理"
     nickname = str(event.get("agent_nickname") or "未命名")
+    from agent_providers import MODEL_FAMILY_ORDER, infer_model_family
+
     model = str(event.get("model") or "unknown")
+    model_family = infer_model_family(model)
+    family_order = MODEL_FAMILY_ORDER.index(model_family) if model_family in MODEL_FAMILY_ORDER else len(MODEL_FAMILY_ORDER)
     cwd = str(event.get("cwd") or "unknown")
     agent_tool = str(event.get("agent_tool") or "codex")
     device_label = str(event.get("device_name") or event.get("device_id") or "本机")
@@ -926,6 +988,7 @@ def quick_dimension_values(
         ("device", device_label, device_label.lower()),
         ("agent_tool", agent_tool, agent_tool.lower()),
         ("project", project, project.lower()),
+        ("model_family", model_family, family_order),
         ("model", model, model.lower()),
         ("project_model", f"{project} × {model}", f"{project.lower()}|{model.lower()}"),
         ("day", day_value, day_value),
@@ -1349,8 +1412,10 @@ def render_table(rows: list[dict[str, Any]], total: dict[str, Any]) -> str:
 
 def build_explorer_data(events, resolver, price_book):
     """Compact, lossless-for-filtering daily metadata aggregates (no conversation text)."""
+    from agent_providers import infer_model_family
+
     dimensions = [
-        "day", "project", "project_path", "model", "session", "hour", "workspace",
+        "day", "project", "project_path", "model", "model_family", "session", "hour", "workspace",
         "source_surface", "originator", "reasoning_effort", "agent_type",
         "agent_nickname", "cli_version", "model_provider", "context_window", "agent_tool",
         "device",
@@ -1365,8 +1430,9 @@ def build_explorer_data(events, resolver, price_book):
         sid = str(event.get("session_id") or "")
         session = sessions.setdefault(sid, len(sessions)) if sid else None
         device_label = str(event.get("device_name") or event.get("device_id") or "本机")
+        model_name = str(event.get("model") or "unknown")
         values = [
-            event["day"], project, project_path, str(event.get("model") or "unknown"),
+            event["day"], project, project_path, model_name, infer_model_family(model_name),
             session, int(event.get("local_hour") or 0), str(event.get("cwd") or "unknown"),
             str(event.get("source_surface") or "unknown"), str(event.get("originator") or "unknown"),
             str(event.get("reasoning_effort") or "unknown"),
@@ -1679,6 +1745,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.db,
                     ProjectResolver(config),
                     long_threshold=price_book.long_threshold,
+                    price_book=price_book,
                     push=not args.pull_only,
                     pull=not args.push_only,
                     test_only=args.test,
@@ -1763,6 +1830,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.db,
                     ProjectResolver(config),
                     long_threshold=price_book.long_threshold,
+                    price_book=price_book,
                 )
                 pulled_errs = (sync_res.get("pulled") or {}).get("errors") or []
                 if pulled_errs:

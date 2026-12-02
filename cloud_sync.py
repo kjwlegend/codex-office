@@ -640,6 +640,7 @@ def export_device_snapshot(
     resolver: Any,
     long_threshold: int = 272000,
     now: datetime | None = None,
+    price_book: Any = None,
 ) -> dict[str, Any]:
     """Export privacy-safe hourly rollups, recent 15m buckets, and quota snapshots for this device."""
     ensure_sync_tables(conn)
@@ -679,7 +680,9 @@ def export_device_snapshot(
         out_tok = int(row["output_tokens"] or 0)
         reason_tok = int(row["reasoning_output_tokens"] or 0)
         total_tok = int(row["total_tokens"] or 0)
-        tier = "long" if in_tok > long_threshold else "short"
+        model_name = str(row["model"] or "unknown")
+        threshold = price_book.long_threshold_for(model_name) if price_book is not None else long_threshold
+        tier = "long" if in_tok > threshold else "short"
         project = canonical_project(str(row["cwd"] or "unknown"))
 
         h_key = (
@@ -990,6 +993,7 @@ def sync_with_cloud(
     push: bool = True,
     pull: bool = True,
     test_only: bool = False,
+    price_book: Any = None,
 ) -> dict[str, Any]:
     """Push local hourly snapshot and pull other devices from S3/R2/OSS."""
     ensure_sync_tables(conn)
@@ -1025,7 +1029,9 @@ def sync_with_cloud(
     uploaded_etag = ""
 
     if push:
-        snapshot = export_device_snapshot(conn, device, resolver, long_threshold=long_threshold)
+        snapshot = export_device_snapshot(
+            conn, device, resolver, long_threshold=long_threshold, price_book=price_book
+        )
         raw_json = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         gz_payload = gzip.compress(raw_json, compresslevel=6)
         uploaded_etag = client.put_object(my_key, gz_payload, content_type="application/gzip")

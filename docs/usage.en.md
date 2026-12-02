@@ -1,8 +1,8 @@
-# Codex Office User Guide
+# Agent Office User Guide
 
 [中文](usage.zh-CN.md) · English · [Back to the project](../README.en.md)
 
-This guide covers setup, the six pages, the Agent office, refresh behavior, configuration, and troubleshooting. Run commands from the `codex-office` directory unless stated otherwise.
+This guide covers setup, the six pages, the Agent office, refresh behavior, configuration, and troubleshooting. Run commands from the `agent-office` directory unless stated otherwise.
 
 ## 1. Start locally
 
@@ -21,7 +21,7 @@ python3 codex_usage.py serve --port 8766
 
 Do not overwrite an existing configuration. Every `serve` launch scans usage and generates a report for the latest 30 days before starting HTTP; a separate HTML generation step is unnecessary even on first use. Open [http://127.0.0.1:8766/codex-usage-report.html](http://127.0.0.1:8766/codex-usage-report.html) and keep the service terminal running. The initial scan may take time; the terminal reports progress and newly indexed model continuations.
 
-Local telemetry automatically discovers multiple mainstream AI agent tools in read-only mode, including **Codex** (`~/.codex`), **Claude Code** (`~/.claude`), **Gemini CLI** (`~/.gemini`), **Antigravity** (`~/.gemini/antigravity`), **Cursor** (`~/.cursor`), and **OpenCode** (`~/.local/share/opencode`). A configured `CODEX_HOME` changes the Codex location. You can also pass the global argument explicitly:
+Local telemetry automatically discovers 11 mainstream AI agent tools from their default directories in read-only mode, including **Codex** (`~/.codex`), **Claude Code** (`~/.claude`), **Gemini CLI** (`~/.gemini`), **Antigravity** (`~/.gemini/antigravity`), **Cursor** (`~/.cursor`), **OpenCode** (`~/.local/share/opencode`), **Oh My Pi** (`~/.omp`), **pi** (`~/.pi`), **DeepSeek Harness** (`~/.dsh`), **Grok** (`~/.grok`), and **ZCode** (`~/.zcode`). A configured `CODEX_HOME` changes the Codex location. You can also pass the global argument explicitly:
 
 ```bash
 python3 codex_usage.py --codex-home /path/to/your/.codex serve --port 8766
@@ -38,7 +38,7 @@ Replace example paths with real directories and quote paths containing spaces. S
 
 Offline HTML includes its resources and does not download fonts, scripts, or 3D models. Language and accounting filters still work, but characters do not play active-work effects and historical records are not represented as current observations.
 
-The sidebar GitHub icon opens the repository. The version button shows **v0.4.4** and opens a release comparison. Opening this panel asks the local service for the latest published GitHub release, with states for a newer release, an up-to-date version, a newer local version or no published release. **Check for updates** retries the check. Ordinary reporting and offline files do not check GitHub. Requests contain only the public repository address and application version, without local chat or usage records.
+The sidebar GitHub icon opens the repository. The version button shows **v0.5.0** and opens a release comparison. Opening this panel asks the local service for the latest published GitHub release, with states for a newer release, an up-to-date version, a newer local version or no published release. **Check for updates** retries the check. Ordinary reporting and offline files do not check GitHub. Requests contain only the public repository address and application version, without local chat or usage records.
 
 ## 2. Language, navigation, and global filters
 

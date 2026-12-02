@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
 const {execFileSync} = require('node:child_process'), {chromium} = require('playwright');
-const root = path.resolve(__dirname, '..'), repository = 'https://github.com/kjwlegend/codex-office';
+const root = path.resolve(__dirname, '..'), repository = 'https://github.com/kjwlegend/agent-office';
 const fixture = JSON.parse(execFileSync('python3', ['-m', 'tests.render_docs_fixture'], {
   cwd: root, maxBuffer: 32e6, env: {...process.env, PYTHONDONTWRITEBYTECODE: '1'}
 }));
