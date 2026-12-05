@@ -12,6 +12,7 @@ Supports:
 - DeepSeek Harness (~/.dsh/sessions)
 - Grok (~/.grok/sessions, ~/.grok/logs/unified.jsonl)
 - ZCode (~/.zcode/sessions, ~/.zcode/cli/exec)
+- MiniMax Code (~/.minimax/v2/sqlite/runtime-state.sqlite)
 
 All external tool databases and logs are opened strictly read-only. Only safe
 metadata, token counters, status, and short redacted task excerpts (live API
@@ -116,14 +117,22 @@ AGENT_TOOL_META: dict[str, dict[str, str]] = {
         "provider": "zhipu",
         "color": "#14b8a6",
     },
+    "minimax_code": {
+        "id": "minimax_code",
+        "label": "MiniMax Code",
+        "short": "MiniMax",
+        "provider": "minimax",
+        "color": "#f43f5e",
+    },
 }
 
 ALL_AGENT_TOOLS = tuple(AGENT_TOOL_META.keys())
-MODEL_FAMILY_ORDER = ("GPT", "Claude", "Gemini", "Grok", "Step", "DeepSeek", "GLM", "Kimi", "Qwen", "Other")
+MODEL_FAMILY_ORDER = ("GPT", "Claude", "Gemini", "Grok", "Step", "DeepSeek", "GLM", "Kimi", "Qwen", "MiniMax", "Other")
 FRESH_SECONDS = 300
 
 TOOL_ACTIVITY_MAP = {
     "run_command": "执行本地操作",
+    "run_code": "执行本地操作",
     "bash": "执行本地操作",
     "shell": "执行本地操作",
     "terminal": "执行本地操作",
@@ -150,6 +159,8 @@ TOOL_ACTIVITY_MAP = {
     "webfetch": "查阅资料",
     "read_url_content": "查阅资料",
     "invoke_subagent": "调度子代理协作",
+    "spawn_subagent": "调度子代理协作",
+    "dispatch_task": "调度子代理协作",
     "agent": "调度子代理协作",
     "task": "调度子代理协作",
     "swarm": "多代理协同调度",
@@ -181,7 +192,7 @@ def _clean_model_for_classify(model: str) -> str:
 
 
 def infer_model_family(model: str) -> str:
-    """Classify a model identifier into one of the 9 canonical model families or Other."""
+    """Classify a model identifier into one of the 10 canonical model families or Other."""
     full = (model or "").strip().lower()
     clean = _clean_model_for_classify(full)
     if not clean or clean in {"unknown", "default"}:
@@ -200,6 +211,8 @@ def infer_model_family(model: str) -> str:
         return "Kimi"
     if "qwen" in clean or "qwq" in clean:
         return "Qwen"
+    if "minimax" in clean or "minimax" in full or clean.startswith("abab"):
+        return "MiniMax"
     if _STEP_RE.search(clean) or "stepfun" in full:
         return "Step"
     if _GPT_RE.search(clean):
@@ -219,6 +232,7 @@ def infer_model_provider(model: str, default: str = "unknown") -> str:
         "GLM": "zhipu",
         "Kimi": "moonshot",
         "Qwen": "qwen",
+        "MiniMax": "minimax",
     }
     if family in mapping:
         return mapping[family]
@@ -233,6 +247,8 @@ def infer_model_provider(model: str, default: str = "unknown") -> str:
         return "xai"
     if "zhipu" in lower or "zai" in lower:
         return "zhipu"
+    if "minimax" in lower:
+        return "minimax"
     return default
 
 
@@ -497,6 +513,7 @@ def default_agent_sources(
     deepseek_harness_home: Path | None = None,
     grok_home: Path | None = None,
     zcode_home: Path | None = None,
+    minimax_home: Path | None = None,
     config: dict[str, Any] | None = None,
     include_others: bool = True,
 ) -> dict[str, list[Path]]:
@@ -532,6 +549,7 @@ def default_agent_sources(
             ("deepseek_harness", deepseek_harness_home),
             ("grok", grok_home),
             ("zcode", zcode_home),
+            ("minimax_code", minimax_home),
         ):
             if explicit is not None:
                 sources[tool] = [explicit.expanduser()]
@@ -562,6 +580,9 @@ def default_agent_sources(
     )
     sources["grok"] = [grok_home.expanduser()] if grok_home is not None else [Path("~/.grok").expanduser()]
     sources["zcode"] = [zcode_home.expanduser()] if zcode_home is not None else [Path("~/.zcode").expanduser()]
+    sources["minimax_code"] = expand_paths(
+        minimax_home, "minimax_code", ("MINIMAX_CODE_HOME", "MINIMAX_HOME"), ("~/.minimax",)
+    )
     return sources
 
 
@@ -3599,6 +3620,488 @@ def collect_zcode_nodes(
 
 
 # ---------------------------------------------------------------------------
+# 11. MiniMax Code (~/.minimax/v2/sqlite/runtime-state.sqlite)
+# ---------------------------------------------------------------------------
+
+def _discover_minimax_dbs(roots: list[Path]) -> list[Path]:
+    found: list[Path] = []
+    seen: set[Path] = set()
+    for root in roots:
+        candidates = (
+            root / "v2" / "sqlite" / "runtime-state.sqlite",
+            root / "sqlite" / "runtime-state.sqlite",
+            root / "runtime-state.sqlite",
+        )
+        for cand in candidates:
+            if not cand.is_file():
+                continue
+            resolved = cand.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                found.append(cand)
+            break
+    return found
+
+
+def _minimax_extract_text(raw_content: Any) -> str:
+    if isinstance(raw_content, str):
+        return _brief(raw_content, 140)
+    if isinstance(raw_content, list):
+        parts = []
+        for item in raw_content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                txt = item.get("text") or item.get("content") or ""
+                if isinstance(txt, str) and txt:
+                    parts.append(txt)
+        return _brief(" ".join(parts), 140)
+    if isinstance(raw_content, dict):
+        return _brief(str(raw_content.get("text") or raw_content.get("content") or ""), 140)
+    return ""
+
+
+def _minimax_normalize_tokens(row: dict[str, Any]) -> tuple[int, int, int, int, int, int]:
+    """Return (total_in, cache_read, cache_write, total_out, reasoning, total)."""
+    raw_in = _safe_int(row.get("input_tokens"))
+    cache_read = _safe_int(row.get("cache_read_tokens"))
+    cache_write = _safe_int(row.get("cache_write_tokens"))
+    out = _safe_int(row.get("output_tokens"))
+    reasoning = _safe_int(row.get("reasoning_tokens"))
+    raw_total = 0
+    raw_blob = row.get("raw")
+    if isinstance(raw_blob, str) and raw_blob.startswith("{"):
+        try:
+            parsed = json.loads(raw_blob)
+            if isinstance(parsed, dict):
+                raw_total = _safe_int(parsed.get("totalTokens") or parsed.get("total_tokens"))
+        except ValueError:
+            raw_total = 0
+
+    # MiniMax Code's pi-agent runtime records uncached input separately from cacheRead/cacheWrite.
+    # Verify against raw.totalTokens when available to stay accurate if a provider logs inclusive input.
+    additive_in = raw_in + cache_read + cache_write
+    if raw_total > 0 and raw_in >= cache_read + cache_write and abs((raw_in + out) - raw_total) <= 2:
+        total_in = raw_in
+    else:
+        total_in = additive_in
+
+    if raw_total > 0 and out >= reasoning and abs((total_in + out) - raw_total) <= 2:
+        total_out = out
+    else:
+        total_out = out + reasoning
+    total = total_in + total_out
+    return total_in, cache_read, cache_write, total_out, reasoning, total
+
+
+def scan_minimax_sources(
+    conn: sqlite3.Connection, roots: list[Path], tz: ZoneInfo, scan_version: int
+) -> tuple[int, int, int, int, set[str]]:
+    """Incrementally scan MiniMax Code runtime-state.sqlite (WAL-aware)."""
+    scanned = events = invalid = bytes_read = 0
+    tracked: set[str] = set()
+    for db in _discover_minimax_dbs(roots):
+        path_text = str(db)
+        tracked.add(path_text)
+        try:
+            stat = db.stat()
+        except OSError:
+            continue
+        sig = _sqlite_db_sig(db)
+        sig_hex = hashlib.sha256(repr(sig).encode("utf-8")).hexdigest()[:24] if sig else ""
+        stored = conn.execute("SELECT * FROM files WHERE path = ?", (path_text,)).fetchone()
+        prev_state: dict[str, Any] = {}
+        if stored is not None:
+            try:
+                prev_state = json.loads(stored["state_json"] or "{}")
+            except ValueError:
+                prev_state = {}
+        if (
+            stored is not None
+            and stored["scan_version"] == scan_version
+            and sig_hex
+            and prev_state.get("db_sig") == sig_hex
+        ):
+            continue
+
+        fallback_day = datetime.fromtimestamp(stat.st_mtime, tz).date()
+        row_events = 0
+        max_id = 0
+        try:
+            with _read_sqlite(db) as mconn:
+                tables = {r[0] for r in mconn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if "local_runtime_token_usage" not in tables:
+                    continue
+                sessions: dict[str, dict[str, Any]] = {}
+                if "local_runtime_sessions" in tables:
+                    s_cols = {r["name"] for r in mconn.execute("PRAGMA table_info(local_runtime_sessions)")}
+                    wanted = [
+                        c for c in (
+                            "session_id", "agent_name", "runtime", "session_kind",
+                            "parent_session_id", "workspace_dir", "project_workspace_dir",
+                        ) if c in s_cols
+                    ]
+                    if "session_id" in wanted:
+                        for s in mconn.execute("SELECT " + ",".join(wanted) + " FROM local_runtime_sessions"):
+                            sd = dict(s)
+                            sessions[str(sd.get("session_id") or "")] = sd
+
+                max_id = int(
+                    mconn.execute("SELECT COALESCE(MAX(id), 0) FROM local_runtime_token_usage").fetchone()[0] or 0
+                )
+                prev_last_id = int(prev_state.get("last_usage_id", 0) or 0)
+                can_incremental = (
+                    stored is not None
+                    and stored["scan_version"] == scan_version
+                    and stored["inode"] == stat.st_ino
+                    and max_id >= prev_last_id
+                )
+                if not can_incremental:
+                    conn.execute("DELETE FROM usage_events WHERE file_path = ?", (path_text,))
+                    start_id = 0
+                else:
+                    start_id = prev_last_id
+
+                query = (
+                    "SELECT id, session_id, agent_name, framework_type, model, ts, "
+                    "input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, "
+                    "cache_write_tokens, raw FROM local_runtime_token_usage "
+                    "WHERE id > ? ORDER BY id"
+                )
+                for r in mconn.execute(query, (start_id,)):
+                    d = dict(r)
+                    total_in, cache_read, cache_write, total_out, reasoning, total = _minimax_normalize_tokens(d)
+                    if total <= 0:
+                        continue
+                    sid = str(d.get("session_id") or "")
+                    sinfo = sessions.get(sid, {})
+                    cwd = str(
+                        sinfo.get("project_workspace_dir")
+                        or sinfo.get("workspace_dir")
+                        or "unknown"
+                    )
+                    raw_prov, clean_model = _split_provider_model(str(d.get("model") or "unknown"))
+                    model = clean_model or "unknown"
+                    provider = infer_model_provider(model, raw_prov or "minimax")
+                    day, local_hour, weekday, ts_norm = _local_dims(d.get("ts"), tz, fallback_day)
+                    is_sub = bool(sinfo.get("parent_session_id") or sinfo.get("session_kind") == "task")
+                    nick = str(d.get("agent_name") or sinfo.get("agent_name") or "")
+                    surface = str(sinfo.get("runtime") or d.get("framework_type") or "desktop")
+                    _insert_event(
+                        conn,
+                        file_path=path_text,
+                        line_no=int(d["id"]),
+                        timestamp=ts_norm,
+                        day=day,
+                        local_hour=local_hour,
+                        weekday=weekday,
+                        cwd=cwd,
+                        model=model,
+                        session_id=f"minimax:{sid}" if sid else f"minimax:row:{d['id']}",
+                        originator="minimax_code",
+                        source_surface=surface,
+                        cli_version="minimax-code",
+                        reasoning_effort="high" if reasoning > 0 else infer_reasoning_effort(model),
+                        agent_type="subagent" if is_sub else "main",
+                        agent_nickname=nick,
+                        model_provider=provider,
+                        agent_tool="minimax_code",
+                        input_tokens=total_in,
+                        cached_input_tokens=min(cache_read, total_in),
+                        cache_write_input_tokens=cache_write,
+                        output_tokens=total_out,
+                        reasoning_output_tokens=reasoning,
+                        total_tokens=total,
+                    )
+                    row_events += 1
+        except (OSError, sqlite3.Error):
+            invalid += 1
+            continue
+
+        wal_size = 0
+        try:
+            wal_size = Path(str(db) + "-wal").stat().st_size
+        except OSError:
+            pass
+        _save_file_record(
+            conn,
+            db,
+            stat,
+            max_id,
+            max_id,
+            {"tool": "minimax_code", "db_sig": sig_hex, "last_usage_id": max_id},
+            scan_version,
+        )
+        scanned += 1
+        events += row_events
+        bytes_read += stat.st_size + wal_size
+    return scanned, events, invalid, bytes_read, tracked
+
+
+def collect_minimax_nodes(
+    roots: list[Path], resolver, now: float, include_task_excerpt: bool = False
+) -> tuple[list[dict], list[dict]]:
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    seen_sids: set[str] = set()
+
+    for db in _discover_minimax_dbs(roots):
+        cache_key = f"minimax_graph:{db}"
+        sig = _sqlite_db_sig(db)
+        cached = _cache_get_db(cache_key, sig)
+        if cached is None:
+            try:
+                with _read_sqlite(db) as mconn:
+                    tables = {r[0] for r in mconn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                    if "local_runtime_sessions" not in tables:
+                        _cache_set_db(cache_key, sig, [])
+                        continue
+                    s_cols = {r["name"] for r in mconn.execute("PRAGMA table_info(local_runtime_sessions)")}
+                    wanted = [
+                        c for c in (
+                            "session_id", "agent_name", "runtime", "session_kind", "status",
+                            "archived", "visibility", "parent_session_id", "workspace_dir",
+                            "project_workspace_dir", "title", "created_at_ms", "updated_at_ms",
+                        ) if c in s_cols
+                    ]
+                    if "session_id" not in wanted:
+                        _cache_set_db(cache_key, sig, [])
+                        continue
+                    order_col = "updated_at_ms" if "updated_at_ms" in s_cols else "rowid"
+                    sessions = [
+                        dict(r)
+                        for r in mconn.execute(
+                            f"SELECT {','.join(wanted)} FROM local_runtime_sessions ORDER BY {order_col} DESC LIMIT 120"
+                        )
+                    ]
+
+                    agent_states: dict[str, dict[str, Any]] = {}
+                    if "local_runtime_session_agent_state" in tables:
+                        for r in mconn.execute(
+                            "SELECT session_id, terminal_outcome, event_id, updated_at_ms FROM local_runtime_session_agent_state"
+                        ):
+                            agent_states[str(r["session_id"])] = dict(r)
+
+                    locks: dict[str, dict[str, Any]] = {}
+                    if "local_runtime_session_locks" in tables:
+                        for r in mconn.execute(
+                            "SELECT session_id, owner_kind, acquired_at_ms, expires_at_ms FROM local_runtime_session_locks"
+                        ):
+                            locks[str(r["session_id"])] = dict(r)
+
+                    pending_questions: set[str] = set()
+                    if "questionnaire_requests" in tables:
+                        for r in mconn.execute(
+                            "SELECT DISTINCT session_id FROM questionnaire_requests "
+                            "WHERE COALESCE(status, '') NOT IN ('answered', 'dismissed', 'completed', 'cancelled')"
+                        ):
+                            pending_questions.add(str(r["session_id"]))
+
+                    running_subagent_owners: set[str] = set()
+                    if "local_runtime_background_tasks" in tables:
+                        for r in mconn.execute(
+                            "SELECT DISTINCT owner_session_id FROM local_runtime_background_tasks "
+                            "WHERE kind='subagent' AND status='running' AND COALESCE(is_deleted, 0)=0"
+                        ):
+                            running_subagent_owners.add(str(r["owner_session_id"]))
+
+                    has_usage = "local_runtime_token_usage" in tables
+                    has_msgs = "local_runtime_message_rows" in tables
+                    prepared: list[dict[str, Any]] = []
+                    for s in sessions:
+                        sid = str(s.get("session_id") or "")
+                        if not sid:
+                            continue
+                        if str(s.get("visibility") or "") == "hidden" and not s.get("parent_session_id"):
+                            continue
+                        model = "unknown"
+                        usage_ts_ms = 0
+                        if has_usage:
+                            urow = mconn.execute(
+                                "SELECT model, ts FROM local_runtime_token_usage "
+                                "WHERE session_id=? ORDER BY ts DESC, id DESC LIMIT 1",
+                                (sid,),
+                            ).fetchone()
+                            if urow:
+                                _, clean_model = _split_provider_model(str(urow["model"] or "unknown"))
+                                model = clean_model or "unknown"
+                                usage_ts_ms = _safe_int(urow["ts"])
+
+                        last_activity = "整理工作结果"
+                        last_user = ""
+                        msg_ts_ms = 0
+                        if has_msgs:
+                            mrow = mconn.execute(
+                                "SELECT role, created_at_ms, data_json FROM local_runtime_message_rows "
+                                "WHERE session_id=? ORDER BY id DESC LIMIT 1",
+                                (sid,),
+                            ).fetchone()
+                            if mrow:
+                                msg_ts_ms = _safe_int(mrow["created_at_ms"])
+                                try:
+                                    md = json.loads(mrow["data_json"] or "{}")
+                                except ValueError:
+                                    md = {}
+                                if isinstance(md, dict):
+                                    tcs = md.get("tool_calls") or []
+                                    if isinstance(tcs, list) and tcs:
+                                        last_tc = tcs[-1]
+                                        tname = (
+                                            (last_tc.get("tool_name") or last_tc.get("name") or "")
+                                            if isinstance(last_tc, dict) else ""
+                                        )
+                                        last_activity = _activity_for_tool_name(str(tname))
+                                    elif mrow["role"] == "user":
+                                        last_activity = "推进当前工作"
+                                    elif md.get("thinking_content") and not md.get("msg_content"):
+                                        last_activity = "推进当前工作"
+                            urow_msg = mconn.execute(
+                                "SELECT data_json FROM local_runtime_message_rows "
+                                "WHERE session_id=? AND role='user' ORDER BY id DESC LIMIT 1",
+                                (sid,),
+                            ).fetchone()
+                            if urow_msg:
+                                try:
+                                    ud = json.loads(urow_msg["data_json"] or "{}")
+                                except ValueError:
+                                    ud = {}
+                                if isinstance(ud, dict):
+                                    last_user = _minimax_extract_text(
+                                        ud.get("msg_content") if "msg_content" in ud else ud.get("content")
+                                    )
+
+                        st_row = agent_states.get(sid) or {}
+                        lk_row = locks.get(sid) or {}
+                        prepared.append({
+                            "session": s,
+                            "model": model,
+                            "usage_ts_ms": usage_ts_ms,
+                            "msg_ts_ms": msg_ts_ms,
+                            "last_activity": last_activity,
+                            "last_user": last_user,
+                            "state_outcome": st_row.get("terminal_outcome"),
+                            "state_event_id": str(st_row.get("event_id") or ""),
+                            "state_updated_ms": _safe_int(st_row.get("updated_at_ms")),
+                            "lock_expires_ms": _safe_int(lk_row.get("expires_at_ms")),
+                            "lock_kind": str(lk_row.get("owner_kind") or ""),
+                            "has_pending_question": sid in pending_questions,
+                            "has_running_subagent": sid in running_subagent_owners,
+                        })
+                cached = prepared
+                _cache_set_db(cache_key, sig, cached)
+            except (OSError, sqlite3.Error):
+                continue
+
+        for entry in cached:
+            s = entry["session"]
+            sid = str(s.get("session_id") or "")
+            if not sid or sid in seen_sids:
+                continue
+            seen_sids.add(sid)
+            cwd = str(s.get("project_workspace_dir") or s.get("workspace_dir") or "unknown")
+            project_name, project_path = resolver.resolve(cwd)
+            parent_raw = str(s.get("parent_session_id") or "")
+            is_sub = bool(parent_raw or s.get("session_kind") == "task")
+            node_id = f"minimax:{sid}"
+            parent_id = f"minimax:{parent_raw}" if parent_raw else None
+
+            created_ms = _safe_int(s.get("created_at_ms"))
+            updated_ms = max(
+                _safe_int(s.get("updated_at_ms")),
+                entry["state_updated_ms"],
+                entry["usage_ts_ms"],
+                entry["msg_ts_ms"],
+            )
+            created_ts = (created_ms / 1000.0) if created_ms > 0 else now
+            last_ts = (updated_ms / 1000.0) if updated_ms > 0 else created_ts
+            age = now - last_ts
+
+            archived = bool(s.get("archived"))
+            raw_status = str(s.get("status") or "").lower()
+            outcome = str(entry["state_outcome"] or "").lower()
+            lock_active = entry["lock_expires_ms"] > int(now * 1000) and entry["lock_kind"] == "turn"
+            in_progress = (
+                lock_active
+                or raw_status in {"started", "running", "in_progress", "active"}
+                or (not outcome and "running" in entry["state_event_id"].lower())
+            )
+            activity = entry["last_activity"]
+
+            if archived:
+                status = "archived"
+                reason = "MiniMax Code 会话已归档；不代表业务目标完成"
+            elif entry["has_pending_question"]:
+                status = "waiting_user"
+                activity = "等待用户回应"
+                reason = "MiniMax Code 正在等待用户确认"
+            elif outcome in {"failed", "error"}:
+                status = "failed"
+                reason = "MiniMax Code 本轮执行失败"
+            elif outcome in {"cancelled", "canceled", "aborted", "interrupted"}:
+                status = "interrupted"
+                reason = "MiniMax Code 会话已中断"
+            elif outcome == "completed" and not lock_active:
+                status = "idle"
+                reason = "MiniMax Code 最新本地回合已结束；不代表整个项目完成"
+            elif in_progress and -30 <= age <= FRESH_SECONDS:
+                if entry["has_running_subagent"]:
+                    status = "waiting_agents"
+                    activity = "等待其他代理返回"
+                    reason = "最近 5 分钟内 MiniMax Code 正在等待子代理任务返回"
+                else:
+                    status = "working"
+                    reason = "最近 5 分钟内 MiniMax Code 有活跃执行回合记录"
+            elif in_progress and age > FRESH_SECONDS:
+                status = "unknown"
+                reason = "未结束记录已超过 5 分钟；无法确认是否仍在运行"
+            else:
+                status = "idle"
+                reason = "MiniMax Code 最新本地会话记录；本轮结束不等于项目完成"
+
+            raw_agent = str(s.get("agent_name") or "").strip()
+            agent_label = raw_agent.capitalize() if raw_agent else ("MiniMax Subagent" if is_sub else "MiniMax Code")
+            title = _brief(s.get("title") or entry["last_user"] or f"MiniMax Code · {project_name}", 180)
+            excerpt = _brief(entry["last_user"] or title, 140) if include_task_excerpt else title
+
+            nodes.append(
+                {
+                    "id": node_id,
+                    "usage_key": hashlib.sha256(node_id.encode("utf-8")).hexdigest()[:24],
+                    "kind": "subagent" if is_sub else "session",
+                    "agent_tool": "minimax_code",
+                    "agent_tool_label": "MiniMax Code",
+                    "title": title,
+                    "task_summary": excerpt or title,
+                    "task_source": "current_request_excerpt" if include_task_excerpt and entry["last_user"] else "session_title",
+                    "agent_name": _brief(agent_label, 45),
+                    "agent_role": _brief(raw_agent or ("subagent" if is_sub else "default"), 40),
+                    "model": _brief(entry["model"], 60),
+                    "reasoning_effort": infer_reasoning_effort(entry["model"]),
+                    "project": project_name,
+                    "project_id": project_path,
+                    "cwd": cwd,
+                    "created_at": created_ts,
+                    "archived": archived,
+                    "parent_agent_id": parent_id,
+                    "owner_session_id": parent_id if (is_sub and parent_id) else node_id,
+                    "created_by": None,
+                    "status": status,
+                    "status_label": _status_label(status),
+                    "status_reason": reason,
+                    "last_activity_at": last_ts,
+                    "current_activity": activity,
+                    "turn_status": outcome or raw_status or None,
+                    "status_source": "minimax_local_db",
+                }
+            )
+            if parent_id:
+                edges.append(
+                    {"source": parent_id, "target": node_id, "kind": "subagent", "provenance": "native_spawn"}
+                )
+    return nodes, edges
+
+
+# ---------------------------------------------------------------------------
 # Unified Orchestration Entrypoints
 # ---------------------------------------------------------------------------
 
@@ -3803,6 +4306,18 @@ def scan_additional_tools(
         else:
             unchanged += 1
 
+    # MiniMax Code
+    mm_sc, mm_ev, mm_inv, mm_br, mm_paths = scan_minimax_sources(
+        conn, sources.get("minimax_code", []), tz, scan_version
+    )
+    discovered += len(mm_paths)
+    discovered_paths |= mm_paths
+    scanned += mm_sc
+    unchanged += max(0, len(mm_paths) - mm_sc)
+    events += mm_ev
+    invalid += mm_inv
+    bytes_read += mm_br
+
     return discovered, scanned, unchanged, events, invalid, bytes_read, discovered_paths
 
 
@@ -3827,6 +4342,7 @@ def collect_additional_graph_nodes(
         (collect_dsh_nodes, "deepseek_harness"),
         (collect_grok_nodes, "grok"),
         (collect_zcode_nodes, "zcode"),
+        (collect_minimax_nodes, "minimax_code"),
     ):
         roots = sources.get(key) or []
         if not roots:

@@ -6,7 +6,7 @@
 
 **在一个本地工作台里，统一聚合主流 AI Agent 工具的协作动态与 Token 用量——从 2D 像素工作室到 3D 办公室，让分散在终端与 IDE 里的 AI 同事清晰可见。**
 
-Agent Office 以纯只读方式自动发现本机 **Codex、Claude Code、Gemini CLI、Antigravity、Cursor、OpenCode、Oh My Pi、pi、DeepSeek Harness、Grok 与 ZCode** 的默认本地记录，将多个 AI Agent、会话与子代理放进可交互的 **2D 像素工坊**与 **3D 办公室**，并按工具、项目、**9 大模型家族（GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen）**、具体模型与时间维度给出透明可核对的 API 等价估算与缓存分析。
+Agent Office 以纯只读方式自动发现本机 **Codex、Claude Code、Gemini CLI、Antigravity、Cursor、OpenCode、Oh My Pi、pi、DeepSeek Harness、Grok、ZCode 与 MiniMax Code** 的默认本地记录，将多个 AI Agent、会话与子代理放进可交互的 **2D 像素工坊**与 **3D 办公室**，并按工具、项目、**10 大模型家族（GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen / MiniMax）**、具体模型与时间维度给出透明可核对的 API 等价估算与缓存分析。
 
 ## 支持的 AI Agent 工具
 
@@ -25,6 +25,7 @@ Agent Office 以纯只读方式自动发现本机 **Codex、Claude Code、Gemini
 | **DeepSeek Harness** | `~/.dsh` | 多帧 `.jsonl.zstd` / `.jsonl` 流式解析与投影缓存 | 会话活动、推理等级与项目映射 |
 | **Grok** (xAI) | `~/.grok` | 会话流、`signals.json` 与 `unified.jsonl` 去重统计 | 会话活动与项目映射 |
 | **ZCode** (Zhipu) | `~/.zcode` | 会话与 CLI 执行记录（JSON / JSONL）与 GLM 等计价 | 会话活动与项目映射 |
+| **MiniMax Code** (MiniMax) | `~/.minimax`（支持 `MINIMAX_CODE_HOME` / `MINIMAX_HOME`） | `v2/sqlite/runtime-state.sqlite` WAL 增量 Token、缓存读取与 MiniMax 全系计价 | 主会话、Task 子代理派发关系、实时执行/等待状态与像素/3D 专属主题 |
 
 ## 全新 2D 像素工坊：多 Agent 同屋协作与角色对话
 
@@ -60,21 +61,19 @@ Agent Office 以纯只读方式自动发现本机 **Codex、Claude Code、Gemini
 | **订阅与额度** | 自动读取 Codex `rate_limits` 与官方 Antigravity CLI（`agy`）配额，支持多窗口倒计时、历史多周期实测容量校准与剩余可消耗 Token 预估，并集成 S3 / R2 / 阿里云 OSS 多设备聚合面板。 |
 | **Agent 画布** | 在 2D 像素工坊、3D 办公室、单人隔间和 2D 关系图之间无缝切换，实时追踪跨工具协作、角色对话与待确认任务。 |
 | **项目投入与详情** | 展示活跃项目汇总、各项目使用的多工具胶囊标签与趋势微图，下钻查看单项目每日趋势与模型构成。 |
-| **模型使用** | 顶部提供 **9 大模型家族（GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen）** 分布条与交互筛选胶囊，对比跨家族用量、占比、计价覆盖与主/子代理分工。 |
+| **模型使用** | 顶部提供 **10 大模型家族（GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen / MiniMax）** 分布条与交互筛选胶囊，对比跨家族用量、占比、计价覆盖与主/子代理分工。 |
 | **探索分析** | 内置「工具对比」「模型家族」「设备对比」等 9 个快捷视图，支持 **20 个维度**（含设备、Agent 工具、模型家族、模型供应商、推理等级、热力图等）与图表/表格自由切换。 |
-| **数据与口径** | 一览 11 大本地 Agent 工具接入状态与默认扫描目录，完整呈现计价覆盖率、未计价模型与透明计算公式。 |
+| **数据与口径** | 一览 12 大本地 Agent 工具接入状态与默认扫描目录，完整呈现计价覆盖率、未计价模型与透明计算公式。 |
 
 *以上预览图均使用虚构项目（Coffee Shop / Orbit Notes）、虚构 Agent 与合成用量数据生成。*
 
-## v0.5.0 主要更新
+## v0.5.2 主要更新
 
-- **品牌升级为 Agent Office**：工作台全站界面、图标、文档与仓库地址统一升级为 **Agent Office**（`kjwlegend/agent-office`），同时保持本地历史数据库、R2 云同步前缀与浏览器个性化配置无缝兼容。
-- **11 大 AI Agent 工具生态全覆盖**：在 Codex、Claude Code、Gemini CLI、Antigravity、Cursor、OpenCode 基础上，新增 **Oh My Pi (`~/.omp`)、pi (`~/.pi`)、DeepSeek Harness (`~/.dsh` 含多帧 `.jsonl.zstd` 流式解压)、Grok (`~/.grok`) 与 ZCode (`~/.zcode`)** 的只读采集器、实时状态观测、2D 像素工坊与 3D 办公室专属视觉主题。
-- **9 大模型家族统计与 2026 计价体系升级**：
-  - 全面支持 **GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen** 九大模型家族归类与语义色阶；
-  - 「模型」页新增交互式**模型家族占比条与家族筛选胶囊**，「探索分析」新增 **`模型家族`** 统计维度与快捷预设；
-  - 升级 `PriceBook` 路由前缀/后缀归一化与分模型长上下文阈值（Claude / Grok 200K、OpenAI 272K），补齐 Grok 4.7、DeepSeek V4、GLM-5.3、Kimi K3.1、Qwen 3.8、Step 5 等 2026 主流型号参考价格。
-- **延续 v0.4.x 能力**：包含 v0.4.4 索引增量缓存与 SSE 变更推送（消除大库全表扫描高 CPU）、Blender 5.2 重塑 3D 办公室与暗夜赛博工作室、右侧停靠式 Studio Inspector、订阅与额度三栏监控（含 `agy` CLI 探测）以及 S3 / Cloudflare R2 / 阿里云 OSS 多设备云同步。
+- **新增 MiniMax 供应商与 MiniMax Code（`~/.minimax`）全链路支持**：
+  - 自动只读增量扫描 `~/.minimax/v2/sqlite/runtime-state.sqlite`（WAL 感知、`local_runtime_token_usage` 增量追加与精确加性缓存 Token 归一化），覆盖主 Agent（`mavis`）与子代理任务（`worker` / `explore` / `verifier`）；
+  - 完整接入 **MiniMax 模型家族**（升级至 **10 大模型家族**、**12 大 AI Agent 工具**），内置 `MiniMax-M4`、`MiniMax-M3.1-Flash`、`MiniMax-M3`（含 512K 长上下文分段）、`MiniMax-M2.7 / M2.5 / M2.1 / M2 / M1 / Text-01` 官方标准与缓存读取参考价格；
+  - 实时接入 2D 像素工坊与 3D 办公室（玫瑰红专属视觉主题、`parent_session_id` 原生子代理连线、活跃回合锁 / 问卷等待 / 子代理等待状态观测）。
+- **总览「订阅额度速览」双窗口呈现（7 天为主、5 小时同显）**：每张订阅速览卡优先突出展示 **7 天窗口** 剩余占比、进度条、重置倒计时与估算剩余 Token，同时在下方紧贴呈现 **5 小时窗口** 辅助条。
 
 ## 快速开始
 

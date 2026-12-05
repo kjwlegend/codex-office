@@ -22,6 +22,7 @@
     deepseek_harness:{hex:'#2563eb',color:0x2563eb,shirt:0x1e40af,accent:0x60a5fa,screenBg:'#0d1c3d',screenInk:'#60a5fa',screenDim:'#1e3a8a',short:'DSH'},
     grok:{hex:'#334155',color:0x334155,shirt:0x1e293b,accent:0x94a3b8,screenBg:'#0f172a',screenInk:'#cbd5e1',screenDim:'#334155',short:'GROK'},
     zcode:{hex:'#14b8a6',color:0x14b8a6,shirt:0x115e59,accent:0x2dd4bf,screenBg:'#0a2422',screenInk:'#2dd4bf',screenDim:'#134e4a',short:'ZCODE'},
+    minimax_code:{hex:'#f43f5e',color:0xf43f5e,shirt:0xbe123c,accent:0xfb7185,screenBg:'#2d0b16',screenInk:'#fb7185',screenDim:'#7f1d1d',short:'MINIMAX'},
   };
   const toolVisual=n=>toolVisuals[n?.agent_tool||'codex']||toolVisuals.codex;
   const shirts=[0x4f46e5,0x0ea5e9,0x10a37f,0xd97757,0x8b5cf6,0x334155],skins=[0xe8b590,0xc88d65,0xf2cab0,0xa97050,0xddaf92],hairs=[0x2a2321,0x523c31,0x1e252e,0x7d6b61,0x382d2d];

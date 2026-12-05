@@ -21,6 +21,7 @@
     deepseek_harness: { label: 'DeepSeek Harness', short: 'DSH',    emblem: '◈',  color: '#2563eb', jacket: '#1d4ed8', trim: '#bfdbfe', screen: '#13244a', code: ['#60a5fa','#93c5fd','#38bdf8'], glow: 'rgba(37,99,235,.34)' },
     grok:             { label: 'Grok',             short: 'Grok',   emblem: '✕',  color: '#334155', jacket: '#1e293b', trim: '#cbd5e1', screen: '#111827', code: ['#e2e8f0','#94a3b8','#38bdf8'], glow: 'rgba(51,65,85,.34)' },
     zcode:            { label: 'ZCode',            short: 'ZCode',  emblem: '⚡', color: '#14b8a6', jacket: '#0f766e', trim: '#99f6e4', screen: '#123633', code: ['#2dd4bf','#5eead4','#34d399'], glow: 'rgba(20,184,166,.34)' },
+    minimax_code:     { label: 'MiniMax Code',     short: 'MiniMax',emblem: 'M',  color: '#f43f5e', jacket: '#be123c', trim: '#fecdd3', screen: '#3b0f1c', code: ['#fb7185','#fda4af','#f43f5e'], glow: 'rgba(244,63,94,.34)' },
   };
   const toolStyle = id => TOOL_STYLES[id] || TOOL_STYLES.codex;
 

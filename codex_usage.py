@@ -1525,6 +1525,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--antigravity-home", type=Path, default=None, help="Optional Antigravity directory (default: ~/.gemini/antigravity)")
     parser.add_argument("--cursor-home", type=Path, default=None, help="Optional Cursor directory (default: ~/.cursor)")
     parser.add_argument("--opencode-home", type=Path, default=None, help="Optional OpenCode data directory (default: ~/.local/share/opencode)")
+    parser.add_argument("--minimax-home", type=Path, default=None, help="Optional MiniMax Code data directory (default: ~/.minimax)")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--pricing", type=Path, default=DEFAULT_PRICING)
@@ -1578,7 +1579,7 @@ def _resolve_sources(args: argparse.Namespace, config: dict[str, Any], raw_argv:
     explicit_codex = any(a == "--codex-home" or a.startswith("--codex-home=") for a in raw_argv)
     explicit_other = any(
         getattr(args, attr, None) is not None
-        for attr in ("claude_home", "gemini_home", "antigravity_home", "cursor_home", "opencode_home")
+        for attr in ("claude_home", "gemini_home", "antigravity_home", "cursor_home", "opencode_home", "minimax_home")
     )
     has_cfg_sources = isinstance(config.get("agent_sources"), dict) and bool(config.get("agent_sources"))
     include_others = (not explicit_codex) or explicit_other or has_cfg_sources
@@ -1591,6 +1592,7 @@ def _resolve_sources(args: argparse.Namespace, config: dict[str, Any], raw_argv:
         antigravity_home=getattr(args, "antigravity_home", None),
         cursor_home=getattr(args, "cursor_home", None),
         opencode_home=getattr(args, "opencode_home", None),
+        minimax_home=getattr(args, "minimax_home", None),
         config=config,
         include_others=True,
     )
@@ -1621,6 +1623,8 @@ def serve_workbench(
                 command += ["--cursor-home", str(args.cursor_home.expanduser().resolve())]
             if getattr(args, "opencode_home", None):
                 command += ["--opencode-home", str(args.opencode_home.expanduser().resolve())]
+            if getattr(args, "minimax_home", None):
+                command += ["--minimax-home", str(args.minimax_home.expanduser().resolve())]
         command += [
             "--db", str(args.db.expanduser().resolve()),
             "--config", str(args.config.expanduser().resolve()),

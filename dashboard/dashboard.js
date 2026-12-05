@@ -26,9 +26,10 @@
     deepseek_harness: {id:'deepseek_harness',label:'DeepSeek Harness',short:'DSH',color:'#2563eb',provider:'DeepSeek',source:'~/.dsh'},
     grok:             {id:'grok',label:'Grok',short:'Grok',color:'#334155',provider:'xAI',source:'~/.grok'},
     zcode:            {id:'zcode',label:'ZCode',short:'ZCode',color:'#14b8a6',provider:'Zhipu',source:'~/.zcode'},
+    minimax_code:     {id:'minimax_code',label:'MiniMax Code',short:'MiniMax',color:'#f43f5e',provider:'MiniMax',source:'~/.minimax'},
   };
   const toolInfo = id => toolMeta[id] || {id:id||'codex',label:id||'Codex',short:id||'Codex',color:'#4f46e5',provider:''};
-  const MODEL_FAMILY_ORDER = ['GPT','Claude','Gemini','Grok','Step','DeepSeek','GLM','Kimi','Qwen','Other'];
+  const MODEL_FAMILY_ORDER = ['GPT','Claude','Gemini','Grok','Step','DeepSeek','GLM','Kimi','Qwen','MiniMax','Other'];
   const MODEL_FAMILY_META = {
     GPT:      {family:'GPT',      provider:'OpenAI',   color:'#10a37f', shades:['#10a37f','#0d9488','#14b8a6','#059669']},
     Claude:   {family:'Claude',   provider:'Anthropic',color:'#d97757', shades:['#d97757','#e38b6b','#c45d3c','#f0a488']},
@@ -39,6 +40,7 @@
     GLM:      {family:'GLM',      provider:'Zhipu',    color:'#14b8a6', shades:['#14b8a6','#0f766e','#2dd4bf','#0d9488']},
     Kimi:     {family:'Kimi',     provider:'Moonshot', color:'#ec4899', shades:['#ec4899','#db2777','#f472b6','#be185d']},
     Qwen:     {family:'Qwen',     provider:'Alibaba',  color:'#8b5cf6', shades:['#8b5cf6','#7c3aed','#a78bfa','#6d28d9']},
+    MiniMax:  {family:'MiniMax',  provider:'MiniMax',  color:'#f43f5e', shades:['#f43f5e','#e11d48','#fb7185','#be123c']},
     Other:    {family:'Other',    provider:'Other',    color:'#64748b', shades:['#64748b','#7c8d86','#94a3b8']},
   };
   function inferModelFamily(modelName) {
@@ -54,6 +56,7 @@
     if (/(?:^|[-_./:])(?:chat)?glm(?=[-_.0-9]|$)|codegeex/.test(clean)) return 'GLM';
     if (/kimi|moonshot/.test(clean) || /moonshot/.test(full)) return 'Kimi';
     if (/qwen|qwq/.test(clean)) return 'Qwen';
+    if (/minimax|^abab/.test(clean) || /minimax/.test(full)) return 'MiniMax';
     if (/(?:^|[-_./:])step(?=[-_.0-9]|$)/.test(clean) || /stepfun/.test(full)) return 'Step';
     if (/(?:^|[-_./:])(?:gpt|o1|o3|o4|codex|chat-latest)(?:[-_./:0-9]|$)/.test(clean)) return 'GPT';
     return 'Other';
@@ -83,6 +86,7 @@
       if (k.includes('zhipu') || k.includes('zai') || k.includes('glm')) return '#14b8a6';
       if (k.includes('moonshot') || k.includes('kimi')) return '#ec4899';
       if (k.includes('qwen') || k.includes('alibaba')) return '#8b5cf6';
+      if (k.includes('minimax')) return '#f43f5e';
       if (k.includes('step')) return '#06b6d4';
       if (k.includes('cursor')) return '#0ea5e9';
       if (k.includes('opencode')) return '#f59e0b';
@@ -108,7 +112,7 @@
   };
   const pageNames = i18n.dictionary({overview:'总览',subscriptions:'订阅与额度',agents:'Agent 画布',projects:'项目',models:'模型',explore:'探索分析',methods:'数据与口径'});
   const pageTitles = i18n.dictionary({overview:'用量总览',subscriptions:'订阅额度与多设备聚合',agents:'Agent 工作画布',projects:'项目投入',models:'模型使用',explore:'探索分析',methods:'数据与口径'});
-  const descriptions = i18n.dictionary({overview:'统一洞察 Codex、Claude Code、Antigravity、Oh My Pi、DeepSeek Harness 等多 Agent 投入与变化。',subscriptions:'查看各订阅剩余额度、重置倒计时、预估可消耗 Token 与多设备云端聚合状态。',agents:'跨工具、跨项目观察多 Agent 像素工作室、实时状态与协作对话。',projects:'从投入分布到项目详情，找到多 Agent 用量背后的变化。',models:'查看 GPT、Claude、Gemini、Grok、Step、DeepSeek、GLM、Kimi、Qwen 跨家族模型用量与成本构成。',explore:'在同一筛选范围内，从更多角度理解你的多端用量。',methods:'了解多端接入状态、计价覆盖与每个指标的含义。'});
+  const descriptions = i18n.dictionary({overview:'统一洞察 Codex、Claude Code、Antigravity、MiniMax Code、Oh My Pi、DeepSeek Harness 等多 Agent 投入与变化。',subscriptions:'查看各订阅剩余额度、重置倒计时、预估可消耗 Token 与多设备云端聚合状态。',agents:'跨工具、跨项目观察多 Agent 像素工作室、实时状态与协作对话。',projects:'从投入分布到项目详情，找到多 Agent 用量背后的变化。',models:'查看 GPT、Claude、Gemini、Grok、Step、DeepSeek、GLM、Kimi、Qwen、MiniMax 跨家族模型用量与成本构成。',explore:'在同一筛选范围内，从更多角度理解你的多端用量。',methods:'了解多端接入状态、计价覆盖与每个指标的含义。'});
   const dimensions = i18n.dictionary({device:'设备',agent_tool:'Agent 工具',project:'项目',model_family:'模型家族',model:'模型',project_model:'项目 × 模型',day:'日期',month:'月份',weekday:'星期',hour:'小时',heatmap:'星期 × 小时',workspace:'工作目录',agent_type:'主 / 子代理',agent_nickname:'子代理角色',source_surface:'来源入口',originator:'发起端',reasoning_effort:'推理等级',cli_version:'工具版本',model_provider:'模型供应商',context_window:'上下文窗口'});
   const metrics = i18n.dictionary({estimated_cost_usd:'已计价金额',total_tokens:'总 Token',calls:'模型续跑',token_cache_hit_rate:'缓存命中率',cached_input_tokens:'缓存命中 Token',cache_savings_usd:'缓存节省估算',input_tokens:'输入 Token',uncached_input_tokens:'未缓存输入 Token',cache_write_input_tokens:'缓存写入 Token',output_tokens:'输出 Token',reasoning_output_tokens:'推理 Token',reasoning_ratio:'推理占输出',request_cache_hit_rate:'请求命中率',sessions:'会话数',unknown_price_calls:'未计价续跑',unknown_price_tokens:'未计价 Token',average_tokens_per_call:'平均每次 Token',average_cost_per_call:'每次已计价续跑金额'});
   const rateMetrics = new Set(['token_cache_hit_rate','reasoning_ratio','request_cache_hit_rate']);
@@ -352,25 +356,76 @@
     if (conf === 'configured') return ui('基于配置预算估算');
     return ui('样本积累中 · 暂估');
   }
+  function isWeeklyWindow(w) {
+    if (!w) return false;
+    const mins = Number(w.window_minutes || 0);
+    if (mins >= 7200 && mins <= 14400) return true;
+    const slot = String(w.slot || '').toLowerCase();
+    const label = String(w.label || '');
+    return slot.includes('weekly') || slot.includes('7d') || label.includes('7 天');
+  }
+  function isFiveHourWindow(w) {
+    if (!w) return false;
+    const mins = Number(w.window_minutes || 0);
+    if (mins > 0 && mins <= 720) return true;
+    const slot = String(w.slot || '').toLowerCase();
+    const label = String(w.label || '');
+    return slot.includes('5h') || label.includes('5 小时');
+  }
+  function pickHomeWindows(item) {
+    const wins = Array.isArray(item.windows) ? item.windows : [];
+    const w7 = wins.find(isWeeklyWindow) || null;
+    const w5 = wins.find(w => w !== w7 && isFiveHourWindow(w)) || null;
+    const primary = w7
+      || wins.slice().sort((a, b) => Number(b.window_minutes || 0) - Number(a.window_minutes || 0))[0]
+      || item.bottleneck
+      || null;
+    const secondary = (w5 && w5 !== primary)
+      ? w5
+      : (wins.find(w => w !== primary) || null);
+    return { primary, secondary };
+  }
   function renderHomeQuotas() {
     const panel = $('overview-quota-panel'), container = $('home-quotas');
     if (!panel || !container) return;
-    const items = (report.subscriptions?.items || []).filter(item => item.bottleneck);
+    const items = (report.subscriptions?.items || []).filter(item => (item.windows && item.windows.length) || item.bottleneck);
     panel.hidden = !items.length;
     if (!items.length) return;
     container.innerHTML = items.slice(0, 4).map(item => {
-      const b = item.bottleneck;
-      const usedPct = Math.max(0, Math.min(100, 100 - Number(b.remaining_percent || 0)));
-      const remPct = Number(b.remaining_percent || 0);
-      const remTok = b.estimated_remaining_tokens != null ? compact(b.estimated_remaining_tokens) : ui('待校准');
-      const resetText = formatCountdown(b.resets_at ? Date.parse(b.resets_at) / 1000 : 0, b.reset_elapsed, b.unstarted);
-      return `<button type="button" class="quota-mini-row" data-page="subscriptions" style="--sub-color:${esc(item.color || '#4f46e5')}">` +
-        `<div class="quota-mini-left">` +
+      const { primary, secondary } = pickHomeWindows(item);
+      if (!primary) return '';
+      const pRemPct = Number(primary.remaining_percent || 0);
+      const pUsedPct = Math.max(0, Math.min(100, 100 - pRemPct));
+      const pRemTok = primary.estimated_remaining_tokens != null ? compact(primary.estimated_remaining_tokens) : ui('待校准');
+      const pReset = formatCountdown(primary.resets_at ? Date.parse(primary.resets_at) / 1000 : 0, primary.reset_elapsed, primary.unstarted);
+      const pPctCls = pRemPct <= 10 ? 'crit' : pRemPct <= 25 ? 'warn' : '';
+
+      let secondaryHtml = '';
+      if (secondary) {
+        const sRemPct = Number(secondary.remaining_percent || 0);
+        const sUsedPct = Math.max(0, Math.min(100, 100 - sRemPct));
+        const sRemTok = secondary.estimated_remaining_tokens != null ? compact(secondary.estimated_remaining_tokens) : ui('待校准');
+        const sReset = formatCountdown(secondary.resets_at ? Date.parse(secondary.resets_at) / 1000 : 0, secondary.reset_elapsed, secondary.unstarted);
+        const sPctCls = sRemPct <= 10 ? 'crit' : sRemPct <= 25 ? 'warn' : '';
+        secondaryHtml =
+          `<div class="quota-mini-secondary">` +
+            `<div class="quota-mini-sec-left"><span class="quota-mini-win-tag secondary">${esc(ui(secondary.label))}</span><span class="quota-mini-sec-reset">${esc(sReset)}</span></div>` +
+            `<div class="quota-mini-center"><div class="quota-mini-bar slim"><i class="${barLevelClass(sUsedPct)}" style="width:${sUsedPct.toFixed(1)}%"></i></div></div>` +
+            `<div class="quota-mini-sec-right"><b class="quota-mini-sec-pct ${sPctCls}">${sRemPct.toFixed(0)}%</b><small>${ui('约剩')} ${esc(sRemTok)}</small></div>` +
+          `</div>`;
+      }
+
+      return `<button type="button" class="quota-mini-row ${secondary ? 'has-dual' : ''}" data-page="subscriptions" style="--sub-color:${esc(item.color || '#4f46e5')}">` +
+        `<div class="quota-mini-head">` +
           `<div class="quota-mini-title"><i></i><span>${esc(item.name)}</span></div>` +
-          `<div class="quota-mini-sub">${esc(ui(b.label))} · ${esc(resetText)}</div>` +
+          `<span class="quota-mini-win-tag primary">${esc(ui(primary.label))}</span>` +
         `</div>` +
-        `<div class="quota-mini-center"><div class="quota-mini-bar"><i class="${barLevelClass(usedPct)}" style="width:${usedPct.toFixed(1)}%"></i></div></div>` +
-        `<div class="quota-mini-right"><b class="quota-mini-pct ${remPct <= 10 ? 'crit' : remPct <= 25 ? 'warn' : ''}">${remPct.toFixed(0)}%</b><small>${ui('约剩')} ${esc(remTok)}</small></div>` +
+        `<div class="quota-mini-primary">` +
+          `<div class="quota-mini-sub">${esc(pReset)}</div>` +
+          `<div class="quota-mini-center"><div class="quota-mini-bar"><i class="${barLevelClass(pUsedPct)}" style="width:${pUsedPct.toFixed(1)}%"></i></div></div>` +
+          `<div class="quota-mini-right"><b class="quota-mini-pct ${pPctCls}">${pRemPct.toFixed(0)}%</b><small>${ui('约剩')} ${esc(pRemTok)}</small></div>` +
+        `</div>` +
+        secondaryHtml +
       `</button>`;
     }).join('');
   }

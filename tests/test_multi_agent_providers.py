@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 import codex_usage
 from agent_graph import AgentGraphCollector
-from agent_providers import default_agent_sources, infer_model_family
+from agent_providers import default_agent_sources, infer_model_family, infer_model_provider
 
 
 class MultiAgentProviderTests(unittest.TestCase):
@@ -34,6 +34,7 @@ class MultiAgentProviderTests(unittest.TestCase):
         self.dsh_home = self.root / ".dsh"
         self.grok_home = self.root / ".grok"
         self.zcode_home = self.root / ".zcode"
+        self.minimax_home = self.root / ".minimax"
         self.db_path = self.root / "usage.sqlite3"
         self.tz = ZoneInfo("Asia/Shanghai")
 
@@ -50,6 +51,7 @@ class MultiAgentProviderTests(unittest.TestCase):
             deepseek_harness_home=self.dsh_home,
             grok_home=self.grok_home,
             zcode_home=self.zcode_home,
+            minimax_home=self.minimax_home,
             include_others=True,
         )
 
@@ -585,16 +587,231 @@ class MultiAgentProviderTests(unittest.TestCase):
             "moonshot/kimi-k3.1-pro": "Kimi",
             "alibaba/qwen3.8-max": "Qwen",
             "qwq-32b": "Qwen",
+            "minimax/MiniMax-M4": "MiniMax",
+            "MiniMax-M3.1-Flash": "MiniMax",
+            "MiniMax-M2.7": "MiniMax",
+            "abab6.5s-chat": "MiniMax",
             "custom-local-7b": "Other",
         }
         for model, expected in cases.items():
             self.assertEqual(infer_model_family(model), expected, f"Model {model}")
+        self.assertEqual(infer_model_provider("minimax/MiniMax-M4"), "minimax")
+        self.assertEqual(infer_model_provider("MiniMax-M3.1-Flash"), "minimax")
 
         pricing = codex_usage.load_json(Path(__file__).parents[1] / "pricing.json")
         book = codex_usage.PriceBook(pricing)
-        for model in ("cursor/grok-4.7", "cursor-grok-4.6", "stepfun/Step-3.7-Flash:thinking", "openrouter/deepseek/deepseek-v4-pro", "GLM-5.3", "alibaba/qwen3.8-max-0902"):
+        for model in (
+            "cursor/grok-4.7",
+            "cursor-grok-4.6",
+            "stepfun/Step-3.7-Flash:thinking",
+            "openrouter/deepseek/deepseek-v4-pro",
+            "GLM-5.3",
+            "alibaba/qwen3.8-max-0902",
+            "minimax/MiniMax-M4",
+            "MiniMax-M3.1-Flash",
+            "MiniMax-M3",
+            "MiniMax-M2.7",
+        ):
             resolved, entry, _ = book.resolve(model)
             self.assertIsNotNone(entry, f"Failed to resolve pricing for {model} (resolved={resolved})")
+
+    def test_minimax_code_usage_incremental_pricing_and_graph(self):
+        db = self.minimax_home / "v2" / "sqlite" / "runtime-state.sqlite"
+        db.parent.mkdir(parents=True)
+        now_s = time.time()
+        now_ms = int(now_s * 1000)
+        ts_ev_ms = int(datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc).timestamp() * 1000)
+
+        conn_mm = sqlite3.connect(db)
+        conn_mm.executescript(
+            """
+            CREATE TABLE local_runtime_sessions (
+                session_id TEXT PRIMARY KEY,
+                record_json TEXT NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                agent_name TEXT,
+                runtime TEXT,
+                session_kind TEXT,
+                status TEXT,
+                archived INTEGER DEFAULT 0,
+                visibility TEXT DEFAULT 'visible',
+                parent_session_id TEXT,
+                workspace_dir TEXT,
+                project_workspace_dir TEXT,
+                title TEXT,
+                created_at_ms INTEGER
+            );
+            CREATE TABLE local_runtime_token_usage (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                agent_name TEXT NOT NULL,
+                framework_type TEXT NOT NULL,
+                turn_id TEXT,
+                model TEXT,
+                ts INTEGER NOT NULL,
+                input_tokens INTEGER NOT NULL,
+                output_tokens INTEGER NOT NULL,
+                reasoning_tokens INTEGER NOT NULL,
+                cache_read_tokens INTEGER NOT NULL,
+                cache_write_tokens INTEGER NOT NULL,
+                cost_usd REAL,
+                raw TEXT
+            );
+            CREATE TABLE local_runtime_session_agent_state (
+                session_id TEXT PRIMARY KEY,
+                turn_id TEXT NOT NULL,
+                turn_sequence INTEGER NOT NULL,
+                runtime_seq INTEGER,
+                event_id TEXT NOT NULL,
+                terminal_outcome TEXT,
+                updated_at_ms INTEGER NOT NULL
+            );
+            CREATE TABLE local_runtime_session_locks (
+                session_id TEXT PRIMARY KEY,
+                owner_id TEXT NOT NULL,
+                owner_kind TEXT NOT NULL,
+                acquired_at_ms INTEGER NOT NULL,
+                expires_at_ms INTEGER NOT NULL
+            );
+            CREATE TABLE local_runtime_message_rows (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                msg_id TEXT NOT NULL,
+                role TEXT,
+                turn_id TEXT,
+                created_at_ms INTEGER NOT NULL,
+                data_json TEXT NOT NULL
+            );
+            CREATE TABLE questionnaire_requests (
+                request_id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE local_runtime_background_tasks (
+                task_id TEXT PRIMARY KEY,
+                owner_session_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                status TEXT NOT NULL,
+                is_deleted INTEGER DEFAULT 0
+            );
+            """
+        )
+        conn_mm.execute(
+            "INSERT INTO local_runtime_sessions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("mvs_root", "{}", now_ms - 5000, "mavis", "pi-agent", "conversation", "started", 0, "visible", None, "/demo/motion", "/demo/motion", "Motion Graph Plan", now_ms - 60000),
+        )
+        conn_mm.execute(
+            "INSERT INTO local_runtime_sessions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ("mvs_worker", "{}", now_ms - 20000, "worker", "pi-agent", "task", "idle", 0, "visible", "mvs_root", "/demo/motion", "/demo/motion", "Implement Scene 6", now_ms - 40000),
+        )
+        conn_mm.execute(
+            "INSERT INTO local_runtime_session_agent_state VALUES (?,?,?,?,?,?,?)",
+            ("mvs_root", "turn-1", 1, None, "evt_turn-1_coding_running_status_1", None, now_ms - 3000),
+        )
+        conn_mm.execute(
+            "INSERT INTO local_runtime_session_agent_state VALUES (?,?,?,?,?,?,?)",
+            ("mvs_worker", "turn-w1", 2, None, "evt_turn-w1_coding_idle_2", "completed", now_ms - 20000),
+        )
+        conn_mm.execute(
+            "INSERT INTO local_runtime_session_locks VALUES (?,?,?,?,?)",
+            ("mvs_root", "turn-lease:1", "turn", now_ms - 10000, now_ms + 60000),
+        )
+        conn_mm.execute(
+            "INSERT INTO local_runtime_message_rows (session_id, msg_id, role, turn_id, created_at_ms, data_json) VALUES (?,?,?,?,?,?)",
+            ("mvs_root", "u1", "user", "turn-1", now_ms - 15000, json.dumps({"msg_content": "优化渲染管线与动画"})),
+        )
+        conn_mm.execute(
+            "INSERT INTO local_runtime_message_rows (session_id, msg_id, role, turn_id, created_at_ms, data_json) VALUES (?,?,?,?,?,?)",
+            ("mvs_root", "a1", "assistant", "turn-1", now_ms - 2000, json.dumps({"tool_calls": [{"tool_name": "run_code"}]})),
+        )
+        # Additive pi-agent token accounting: 1000 uncached + 100000 cacheRead = 101000 total_in, 2000 out -> 103000 total
+        conn_mm.execute(
+            "INSERT INTO local_runtime_token_usage (session_id, agent_name, framework_type, turn_id, model, ts, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, cost_usd, raw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "mvs_root", "mavis", "pi-agent", "turn-1", "minimax/MiniMax-M4", ts_ev_ms,
+                1000, 2000, 0, 100000, 0, 0.0,
+                json.dumps({"input": 1000, "output": 2000, "cacheRead": 100000, "cacheWrite": 0, "totalTokens": 103000}),
+            ),
+        )
+        conn_mm.execute(
+            "INSERT INTO local_runtime_token_usage (session_id, agent_name, framework_type, turn_id, model, ts, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, cost_usd, raw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "mvs_worker", "worker", "pi-agent", "turn-w1", "minimax/MiniMax-M3.1-Flash", ts_ev_ms + 5000,
+                2000, 1000, 0, 50000, 0, 0.0,
+                json.dumps({"input": 2000, "output": 1000, "cacheRead": 50000, "cacheWrite": 0, "totalTokens": 53000}),
+            ),
+        )
+        conn_mm.commit()
+
+        sources = self._sources()
+        conn = codex_usage.connect_db(self.db_path)
+        codex_usage.scan_usage(conn, self.codex_home, self.tz, quiet=True, sources=sources)
+        events = codex_usage.query_events(conn, date(2026, 11, 25), date(2026, 11, 27))
+        mm_events = [e for e in events if e["agent_tool"] == "minimax_code"]
+        self.assertEqual(len(mm_events), 2)
+
+        m4_ev = next(e for e in mm_events if e["model"] == "MiniMax-M4")
+        self.assertEqual(m4_ev["model_provider"], "minimax")
+        self.assertEqual(m4_ev["agent_type"], "main")
+        self.assertEqual(m4_ev["input_tokens"], 101000)
+        self.assertEqual(m4_ev["cached_input_tokens"], 100000)
+        self.assertEqual(m4_ev["output_tokens"], 2000)
+        self.assertEqual(m4_ev["total_tokens"], 103000)
+
+        flash_ev = next(e for e in mm_events if e["model"] == "MiniMax-M3.1-Flash")
+        self.assertEqual(flash_ev["agent_type"], "subagent")
+        self.assertEqual(flash_ev["agent_nickname"], "worker")
+        self.assertEqual(flash_ev["input_tokens"], 52000)
+        self.assertEqual(flash_ev["cached_input_tokens"], 50000)
+        self.assertEqual(flash_ev["total_tokens"], 53000)
+
+        # Verify exact MiniMax pricing:
+        # M4: (1000 * 0.8 + 100000 * 0.05 + 2000 * 3.1) / 1e6 = (800 + 5000 + 6200)/1e6 = 0.012
+        pricing = codex_usage.load_json(Path(__file__).parents[1] / "pricing.json")
+        book = codex_usage.PriceBook(pricing)
+        p_m4 = book.cost(m4_ev)
+        self.assertTrue(p_m4["known"])
+        self.assertAlmostEqual(p_m4["cost"], 0.012, places=6)
+        p_flash = book.cost(flash_ev)
+        self.assertTrue(p_flash["known"])
+        # Flash: (2000 * 0.15 + 50000 * 0.015 + 1000 * 0.6) / 1e6 = 0.00165
+        self.assertAlmostEqual(p_flash["cost"], 0.00165, places=6)
+
+        # Verify incremental append scan (adds 1 new row without duplicating earlier 2)
+        conn_mm.execute(
+            "INSERT INTO local_runtime_token_usage (session_id, agent_name, framework_type, turn_id, model, ts, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_write_tokens, cost_usd, raw) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "mvs_root", "mavis", "pi-agent", "turn-1", "minimax/MiniMax-M4", ts_ev_ms + 10000,
+                500, 500, 0, 10000, 0, 0.0,
+                json.dumps({"input": 500, "output": 500, "cacheRead": 10000, "cacheWrite": 0, "totalTokens": 11000}),
+            ),
+        )
+        conn_mm.commit()
+        codex_usage.scan_usage(conn, self.codex_home, self.tz, quiet=True, sources=sources)
+        mm_events_after = [e for e in codex_usage.query_events(conn, date(2026, 11, 25), date(2026, 11, 27)) if e["agent_tool"] == "minimax_code"]
+        self.assertEqual(len(mm_events_after), 3)
+        conn.close()
+        conn_mm.close()
+
+        # Verify Agent Office live graph nodes, subagent edge, status, activity & excerpt
+        resolver = codex_usage.ProjectResolver({"project_mode": "cwd"})
+        collector = AgentGraphCollector(
+            self.codex_home, resolver, self.root / "hierarchy.sqlite3", include_task_excerpt=True, sources=sources
+        )
+        graph = collector.snapshot(now=now_s)
+        by_id = {n["id"]: n for n in graph["nodes"]}
+        self.assertIn("minimax:mvs_root", by_id)
+        self.assertIn("minimax:mvs_worker", by_id)
+        self.assertEqual(by_id["minimax:mvs_root"]["status"], "working")
+        self.assertEqual(by_id["minimax:mvs_root"]["current_activity"], "执行本地操作")
+        self.assertEqual(by_id["minimax:mvs_root"]["task_summary"], "优化渲染管线与动画")
+        self.assertEqual(by_id["minimax:mvs_root"]["model"], "MiniMax-M4")
+        self.assertEqual(by_id["minimax:mvs_worker"]["kind"], "subagent")
+        self.assertEqual(by_id["minimax:mvs_worker"]["status"], "idle")
+        self.assertTrue(
+            any(e["source"] == "minimax:mvs_root" and e["target"] == "minimax:mvs_worker" and e["kind"] == "subagent" for e in graph["edges"])
+        )
 
 
 if __name__ == "__main__":

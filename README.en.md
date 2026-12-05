@@ -6,7 +6,7 @@
 
 **See AI collaboration across tools, spot tasks that need your attention, and track token spend in one local workspace.**
 
-Agent Office automatically discovers default local, read-only records from **Codex, Claude Code, Gemini CLI, Antigravity, Cursor, OpenCode, Oh My Pi, pi, DeepSeek Harness, Grok, and ZCode**, brings every agent, chat, and subagent into an interactive **2D Pixel Studio** and **3D Office**, and breaks down tokens, cache hits, and API-equivalent estimates across tools, projects, **9 model families (GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen)**, models, and time.
+Agent Office automatically discovers default local, read-only records from **Codex, Claude Code, Gemini CLI, Antigravity, Cursor, OpenCode, Oh My Pi, pi, DeepSeek Harness, Grok, ZCode, and MiniMax Code**, brings every agent, chat, and subagent into an interactive **2D Pixel Studio** and **3D Office**, and breaks down tokens, cache hits, and API-equivalent estimates across tools, projects, **10 model families (GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen / MiniMax)**, models, and time.
 
 ## Supported AI Agent Tools
 
@@ -25,6 +25,7 @@ Local telemetry is automatically discovered at startup from default directories 
 | **DeepSeek Harness** | `~/.dsh` | Multi-frame `.jsonl.zstd` / `.jsonl` streaming & projection caches | Session activity, reasoning effort & project mapping |
 | **Grok** (xAI) | `~/.grok` | Session streams, `signals.json` & deduplicated `unified.jsonl` | Session activity & project mapping |
 | **ZCode** (Zhipu) | `~/.zcode` | Session & CLI execution JSON/JSONL records with GLM & multi-model pricing | Session activity & project mapping |
+| **MiniMax Code** (MiniMax) | `~/.minimax` (supports `MINIMAX_CODE_HOME` / `MINIMAX_HOME`) | WAL-aware incremental `v2/sqlite/runtime-state.sqlite` token, cache-read & MiniMax pricing telemetry | Main chats, task subagent hierarchy, live lock/question states & Pixel/3D theme |
 
 ## New 2D Pixel Studio: Multi-Agent Workspace & Character Conversations
 
@@ -60,21 +61,19 @@ Refined through three full layout and aesthetic iterations, all six pages (Overv
 | **Subscriptions & quotas** | Auto-reads Codex `rate_limits` and official Antigravity CLI (`agy`) quotas with multi-window reset countdowns, empirical cycle-calibrated remaining-token estimates, and an S3 / R2 / Aliyun OSS multi-device aggregation panel. |
 | **Agent canvas** | Switch seamlessly between 2D Pixel Studio, 3D Office, Single cells, and 2D Graph to inspect cross-tool work, character banter, and items needing attention. |
 | **Projects & details** | Review active project summaries, multi-tool pill badges, and sparklines, then drill down into per-project daily trends and model mix. |
-| **Models** | Inspect **9 model families (GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen)** via an interactive breakdown bar and family filter pills, plus per-model cards and main vs. subagent shares. |
+| **Models** | Inspect **10 model families (GPT / Claude / Gemini / Grok / Step / DeepSeek / GLM / Kimi / Qwen / MiniMax)** via an interactive breakdown bar and family filter pills, plus per-model cards and main vs. subagent shares. |
 | **Explore** | Start from 9 presets including **Tool comparison**, **Model family**, and **Device comparison**, or combine **20 dimensions** (device, agent tool, model family, provider, reasoning effort, weekday × hour heatmap, and more) across charts and tables. |
-| **Data & methodology** | Check connection status and default local paths for all 11 agent tools, pricing coverage, unpriced models, and exact calculation formulas. |
+| **Data & methodology** | Check connection status and default local paths for all 12 agent tools, pricing coverage, unpriced models, and exact calculation formulas. |
 
 *All preview screenshots use fictional projects (Coffee Shop / Orbit Notes), invented agents, and synthetic usage data.*
 
-## What's New in v0.5.0
+## What's New in v0.5.2
 
-- **Rebranded as Agent Office:** updated product branding, icons, bilingual guides, and repository links to **Agent Office** (`kjwlegend/agent-office`) while keeping existing local databases, R2 sync prefixes, and browser preferences seamlessly compatible.
-- **11 AI Agent Tools Supported Out of the Box:** expanded beyond Codex, Claude Code, Gemini CLI, Antigravity, Cursor, and OpenCode with read-only default-path collectors, live office observation, and dedicated 2D Pixel Studio & 3D Office styling for **Oh My Pi (`~/.omp`), pi (`~/.pi`), DeepSeek Harness (`~/.dsh`, including multi-frame `.jsonl.zstd` streaming), Grok (`~/.grok`), and ZCode (`~/.zcode`)**.
-- **9 Model Families & Upgraded 2026 Pricing Engine:**
-  - Unified classification and color palettes across **GPT, Claude, Gemini, Grok, Step, DeepSeek, GLM, Kimi, and Qwen**;
-  - Added an interactive **Model Family Breakdown** bar and clickable family filter pills on the Models page, plus a **`Model family`** dimension and preset in Explore;
-  - Upgraded `PriceBook` route-prefix/tag/effort normalization and per-model long-context thresholds (200K for Claude & Grok, 272K for OpenAI), covering 2026 releases including Grok 4.7, DeepSeek V4, GLM-5.3, Kimi K3.1, Qwen 3.8, and Step 5.
-- **Built on v0.4.x:** includes v0.4.4's change-gated indexed incremental cache & SSE push stream (eliminating multi-GB full-table scan CPU spikes), the Blender 5.2 resculpted 3D Office with Daylight/Cyber Night lighting, docked Studio Inspector, 3-column Subscriptions & Quotas dashboard (`agy` CLI probe), and S3 / Cloudflare R2 / Aliyun OSS multi-device cloud sync.
+- **MiniMax Provider & MiniMax Code (`~/.minimax`) Full Support:**
+  - Read-only, WAL-aware incremental scanner for `~/.minimax/v2/sqlite/runtime-state.sqlite` (`local_runtime_token_usage` + `local_runtime_sessions`), accurately normalizing additive cache-read tokens across main (`mavis`) and task subagent (`worker` / `explore` / `verifier`) sessions;
+  - Expanded to **10 model families** and **12 AI agent tools** with official 2026 pricing for `MiniMax-M4`, `MiniMax-M3.1-Flash`, `MiniMax-M3` (with 512K long-context tier), and `MiniMax-M2.7 / M2.5 / M2.1 / M2 / M1 / Text-01`;
+  - Added live 2D Pixel Studio & 3D Office integration (rose-red identity palette, `parent_session_id` subagent links, turn-lock / pending-questionnaire / subagent-wait live status observation).
+- **Overview Subscription Quota Snapshot (7-Day Primary + 5-Hour Companion):** each overview quota card highlights the **7-day window** as the primary metric while displaying the **5-hour window** right underneath in a compact aligned strip.
 
 ## Quick start
 

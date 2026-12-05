@@ -124,6 +124,12 @@ TOOL_DISPLAY = {
     "antigravity": {"label": "Antigravity", "provider": "google", "color": "#6366f1"},
     "cursor": {"label": "Cursor", "provider": "cursor", "color": "#0ea5e9"},
     "opencode": {"label": "OpenCode", "provider": "opencode", "color": "#f59e0b"},
+    "oh_my_pi": {"label": "Oh My Pi", "provider": "multi", "color": "#ec4899"},
+    "pi": {"label": "pi", "provider": "multi", "color": "#8b5cf6"},
+    "deepseek_harness": {"label": "DeepSeek Harness", "provider": "deepseek", "color": "#2563eb"},
+    "grok": {"label": "Grok", "provider": "xai", "color": "#334155"},
+    "zcode": {"label": "ZCode", "provider": "zhipu", "color": "#14b8a6"},
+    "minimax_code": {"label": "MiniMax Code", "provider": "minimax", "color": "#f43f5e"},
 }
 
 
